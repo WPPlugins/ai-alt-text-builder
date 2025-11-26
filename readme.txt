@@ -4,11 +4,11 @@ Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-One-click, SEO-friendly ALT text for Media Library images — with scoring, bulk generation, and language options.
+Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
 
 == Description ==
 AI Alt Text Builder generates concise, descriptive ALT text for images in the Media Library using RankPilotAI.  
@@ -77,6 +77,10 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.1 =
+* Tweak: Updated short description and plugin listing copy. No functional changes.
+
 = 2.1.0 =
 * Normalized Usage Overview: **Remaining = Plan Limit − Global Usage** (matches account dashboard)
 * Language selector + prompt improvements
