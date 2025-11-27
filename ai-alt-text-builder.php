@@ -2,7 +2,7 @@
 /*
 Plugin Name: AI Alt Text Builder
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.1
+Version:     1.0.2
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -15,7 +15,7 @@ License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.1' );
+define( 'AATB_VERSION',       '1.0.2' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
@@ -624,10 +624,3 @@ $payload['custom_prompt'] = $cust;
 }
 AATB_Plugin::get_instance();
 
-add_filter('plugin_row_meta', function($links, $file){
-	if ($file === plugin_basename(__FILE__)) {
-		$links[] = '<a href="https://rankpilotai.com/ai-alt-text-builder/" target="_blank" rel="noopener">'.
-	esc_html__( 'View details', 'ai-alt-text-builder' ) .'</a>';
-	}
-	return $links;
-}, 10, 2);

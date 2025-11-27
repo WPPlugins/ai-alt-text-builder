@@ -4,7 +4,7 @@ Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -78,20 +78,15 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 
 == Changelog ==
 
+= 1.0.2 =
+* Tweak: removed extra “View details” link on the Plugins screen and synced short description. No functional changes.
+
 = 1.0.1 =
 * Tweak: Updated short description and plugin listing copy. No functional changes.
 
-= 2.1.0 =
-* Normalized Usage Overview: **Remaining = Plan Limit − Global Usage** (matches account dashboard)
-* Language selector + prompt improvements
-* Stability & compatibility tweaks on admin screens
-
-= 2.0.0 =
-* New settings UI, bulk actions polish, sortable “Alt Score” column
-* Model selection by plan; token UI improvements
-
 = 1.0.0 =
-* Initial public release: one-click ALT generation + score badge
-
-== Upgrade Notice ==
-*2.1.0* — Usage numbers now mirror your RankPilotAI dashboard; please review your plan limit and remaining tokens after upgrade.
+* Initial public release: one-click ALT generation + “Alt Score” badge.
+* Normalized usage overview: Remaining = Plan Limit − Global Usage (matches RankPilotAI account dashboard).
+* Language selector and prompt improvements.
+* New settings UI, bulk actions polish and sortable “Alt Score” column.
+* Stability and compatibility tweaks on admin screens.
