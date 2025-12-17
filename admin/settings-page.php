@@ -1,6 +1,6 @@
 <?php
 /*  AI Alt Text Builder — Settings Page (Admin)
- *  Version: 1.0.0
+ *  Version: 1.0.4
  *  -----------------------------------------------------------
  *  • Two tabs: (1) Site Key Management, (2) Alt-Text Settings
  *  • Vision models: gpt-4o-mini / gpt-4o / gpt-4.1

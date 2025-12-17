@@ -4,7 +4,7 @@ Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -78,9 +78,11 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 
 == Changelog ==
 
+= 1.0.4 =
+* Tested up to WordPress 6.9.
+
 = 1.0.3 =
 * New installs start with an empty Site Key field instead of a random generated key.
-* Tested up to WordPress 6.9.
 
 = 1.0.2 =
 * Tweak: removed extra “View details” link on the Plugins screen and synced short description. No functional changes.
