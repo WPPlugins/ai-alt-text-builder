@@ -4,7 +4,7 @@ Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.0.6
+Stable tag: 1.0.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,11 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.7 =
+* UI: Redesigned settings page with modern card-based layout, gradient header, improved navigation and responsive design.
+* UI: Settings header now displays the official AI Alt Text Builder logo.
+* UI: Modernized admin CSS for generate button and score badges.
 
 = 1.0.6 =
 * Maintenance: minor version consistency updates and small documentation/copy cleanup. No functional changes.
