@@ -2,9 +2,9 @@
 Contributors: rankpilotai
 Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
-Tested up to: 6.9
+Tested up to: 6.9.1
 Requires PHP: 7.4
-Stable tag: 1.0.7
+Stable tag: 1.0.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,10 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.8 =
+* Updated default AI model from GPT-4o-mini to GPT-4.1 Mini for improved quality and performance.
+* Backward compatibility maintained — existing GPT-4o-mini selections are automatically migrated.
 
 = 1.0.7 =
 * UI: Redesigned settings page with modern card-based layout, gradient header, improved navigation and responsive design.

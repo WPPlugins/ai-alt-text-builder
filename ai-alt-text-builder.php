@@ -2,7 +2,7 @@
 /*
 Plugin Name: AI Alt Text Builder
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.7
+Version:     1.0.8
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -41,7 +41,7 @@ register_activation_hook( __FILE__, function () {
 		$opt['lang_choice'] = 'en';
 	}
 	if ( empty( $opt['model_choice'] ) ) {
-		$opt['model_choice'] = 'gpt-4o-mini';
+		$opt['model_choice'] = 'gpt-4.1-mini';
 	}
 
 	update_option( AATB_SETTINGS_SLUG, $opt );
@@ -70,7 +70,7 @@ if ( ! function_exists('aatb_model_cost') ) {
         return match ($m) {
             'gpt-4o'      => 5,
             'gpt-4.1'     => 3,
-            'gpt-4o-mini' => 1,
+            'gpt-4.1-mini' => 1,
             default       => 1, // safe default
         };
     }
@@ -120,10 +120,10 @@ if ( ! function_exists('aatb_model_alias_pack') ) {
             // ECONOMY (DEFAULT)
             default:
                 return [
-                    'canonical' => 'gpt-4o-mini',
-                    'engine'    => 'gpt-4o-mini',
+                    'canonical' => 'gpt-4.1-mini',
+                    'engine'    => 'gpt-4.1-mini',
                     'family'    => 'gpt4omini',
-                    'aliases'   => ['gpt-4o-mini','gpt4o-mini','4o-mini','mini'],
+                    'aliases'   => ['gpt-4.1-mini','gpt-4o-mini','gpt4o-mini','4o-mini','mini'],
                 ];
         }
     }
@@ -131,7 +131,7 @@ if ( ! function_exists('aatb_model_alias_pack') ) {
 
 /** Vision-capable models */
 function aatb_vision_models(): array {
-    return [ 'gpt-4o-mini', 'gpt-4o', 'gpt-4.1' ];
+    return [ 'gpt-4.1-mini', 'gpt-4o', 'gpt-4.1' ];
 }
 
 /** Base prompt (custom text is appended if provided) */
@@ -305,7 +305,7 @@ $html = '<div style="margin-top:6px">
 			throw new \Exception( 'Token check: '.$stat['error'] );
 		}
 
-		$model     = $opt['model_choice'] ?? 'gpt-4o-mini';
+		$model     = $opt['model_choice'] ?? 'gpt-4.1-mini';
 		$lang      = $opt['lang_choice']  ?? 'en';
 		$need      = aatb_model_cost( $model );
 		$remaining = aatb_status_remaining( $stat );
@@ -386,7 +386,7 @@ $payload = [
 			return add_query_arg( 'aatb_berror', 'status', $redirect );
 		}
 
-		$model     = $opt['model_choice'] ?? 'gpt-4o-mini';
+		$model     = $opt['model_choice'] ?? 'gpt-4.1-mini';
 		if ( ! in_array(strtolower($model), aatb_vision_models(), true) ) {
 			return add_query_arg( 'aatb_binsupported', 1, $redirect );
 		}
@@ -565,7 +565,7 @@ $payload['custom_prompt'] = $cust;
 		if ( ! empty($_GET['aatb_binsupported']) ) {
 			echo '<div class="notice notice-warning is-dismissible"><p><strong>AI Alt Text Builder:</strong> '
 			   . 'The selected model does not support image analysis. '
-			   . 'Please choose <strong>GPT-4o-mini</strong> or <strong>GPT-4o</strong> or <strong>GPT-4.1</strong> from '
+			   . 'Please choose <strong>GPT-4.1 Mini</strong> or <strong>GPT-4o</strong> or <strong>GPT-4.1</strong> from '
 			   . '<a href="' . esc_url( admin_url('admin.php?page=ai-alt-text-builder&tab=alt-settings') ) . '">Alt-Text Settings</a>.</p></div>';
 		}
 

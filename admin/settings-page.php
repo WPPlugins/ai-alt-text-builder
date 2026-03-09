@@ -3,7 +3,7 @@
  *  Version: 1.0.7
  *  -----------------------------------------------------------
  *  • Two tabs: (1) Site Key Management, (2) Alt-Text Settings
- *  • Vision models: gpt-4o-mini / gpt-4o / gpt-4.1
+ *  • Vision models: gpt-4.1-mini / gpt-4o / gpt-4.1
  *  • Usage overview (Limit / Remaining / Progress bar)
  *  • Saves Custom Prompt (appended/forwarded by backend)
  *  -----------------------------------------------------------
@@ -17,7 +17,7 @@ function aatb_render_settings_page() {
 
 	$opt   = get_option( 'aatb_settings', [] ); // uses AATB_SETTINGS_SLUG
 	$token = $opt['site_token']   ?? '';
-	$model = $opt['model_choice'] ?? 'gpt-4o-mini';
+	$model = $opt['model_choice'] ?? 'gpt-4.1-mini';
 	$lang  = $opt['lang_choice']  ?? 'en';
 
 	$tab = ( isset($_GET['tab']) && $_GET['tab']==='alt-settings' )
@@ -54,9 +54,9 @@ function aatb_render_settings_page() {
 		/* 2) Alt-Text settings (model + language + custom prompt) */
 		if ( $_POST['aatb_action'] === 'aatb_save_alt_settings' ) {
 
-			$allowed = ['gpt-4o-mini','gpt-4o','gpt-4.1'];
-			$chosen  = sanitize_text_field( $_POST['model_choice'] ?? 'gpt-4o-mini' );
-			$opt['model_choice'] = in_array( $chosen, $allowed, true ) ? $chosen : 'gpt-4o-mini';
+			$allowed = ['gpt-4.1-mini','gpt-4o','gpt-4.1'];
+			$chosen  = sanitize_text_field( $_POST['model_choice'] ?? 'gpt-4.1-mini' );
+			$opt['model_choice'] = in_array( $chosen, $allowed, true ) ? $chosen : 'gpt-4.1-mini';
 
 			$sel = sanitize_text_field( $_POST['lang_choice'] ?? 'en' );
 			$opt['lang_choice'] = ( $sel === 'other' )
@@ -81,7 +81,7 @@ function aatb_render_settings_page() {
 	/* ───────────── TOKEN / USAGE NORMALIZATION ───────────── */
 	$usage=$limit=$remain=$site_usage=null;
 	$membership='free';
-	$allowed_models_ui = ['gpt-4o-mini','gpt-4o','gpt-4.1']; // default UI allow list
+	$allowed_models_ui = ['gpt-4.1-mini','gpt-4o','gpt-4.1']; // default UI allow list
 
 	if ( $token ) {
 		$st = aatb_check_token_status( $token );
@@ -108,20 +108,20 @@ function aatb_render_settings_page() {
 			// If backend explicitly returns allowed models, respect it visually
 			if ( ! empty( $st['allowed_models'] ) && is_array( $st['allowed_models'] ) ) {
 				$allowed_models_ui = array_values( array_intersect( $allowed_models_ui, $st['allowed_models'] ) );
-				if ( empty($allowed_models_ui) ) { $allowed_models_ui = ['gpt-4o-mini']; }
+				if ( empty($allowed_models_ui) ) { $allowed_models_ui = ['gpt-4.1-mini']; }
 			}
 		}
 	}
 
 	// Canonical models
-	$canonical = ['gpt-4o-mini','gpt-4o','gpt-4.1'];
+	$canonical = ['gpt-4.1-mini','gpt-4o','gpt-4.1'];
 
 	// Membership-based gating
 	$gate = [
-  'free'    => ['gpt-4o-mini'],
-  'starter' => ['gpt-4o-mini','gpt-4.1'],
-  'creator' => ['gpt-4o-mini','gpt-4.1','gpt-4o'],
-  'expert'  => ['gpt-4o-mini','gpt-4.1','gpt-4o'],
+  'free'    => ['gpt-4.1-mini'],
+  'starter' => ['gpt-4.1-mini','gpt-4.1'],
+  'creator' => ['gpt-4.1-mini','gpt-4.1','gpt-4o'],
+  'expert'  => ['gpt-4.1-mini','gpt-4.1','gpt-4o'],
 ];
 
 	// Prefer membership rules; otherwise fall back to backend's allowed models
@@ -130,19 +130,19 @@ function aatb_render_settings_page() {
 	} elseif ( !empty($st['allowed_models']) && is_array($st['allowed_models']) ) {
 	  $allowed_models_ui = array_values( array_intersect($canonical, $st['allowed_models']) );
 	} else {
-	  $allowed_models_ui = ['gpt-4o-mini'];
+	  $allowed_models_ui = ['gpt-4.1-mini'];
 	}
 
 	// Ensure selected model remains valid
 	if ( ! in_array($model, $allowed_models_ui, true) ) {
-	  $model = 'gpt-4o-mini';
+	  $model = 'gpt-4.1-mini';
 	  $opt['model_choice'] = $model;
 	  update_option('aatb_settings', $opt);
 	}
 
 	/* Keep selection valid (defensive) */
 	if ( ! in_array( $model, $allowed_models_ui, true ) ) {
-		$model               = 'gpt-4o-mini';
+		$model               = 'gpt-4.1-mini';
 		$opt['model_choice'] = $model;
 		update_option( 'aatb_settings', $opt );
 	}
@@ -357,13 +357,13 @@ function aatb_render_settings_page() {
 						</div>
 
 						<div class="aatb-model-grid">
-							<label class="aatb-model-card <?php echo ($model === 'gpt-4o-mini') ? 'selected' : ''; ?>">
-								<input type="radio" name="model_choice" value="gpt-4o-mini"
-									   <?php checked( $model, 'gpt-4o-mini' ); ?> <?php echo $dis; ?>>
+							<label class="aatb-model-card <?php echo ($model === 'gpt-4.1-mini') ? 'selected' : ''; ?>">
+								<input type="radio" name="model_choice" value="gpt-4.1-mini"
+									   <?php checked( $model, 'gpt-4.1-mini' ); ?> <?php echo $dis; ?>>
 								<div class="aatb-model-card-inner">
 									<span class="aatb-model-dot" style="background:#22c55e;"></span>
 									<div class="aatb-model-info">
-										<strong>GPT-4o-mini</strong>
+										<strong>GPT-4.1 Mini</strong>
 										<span class="aatb-model-tag">Economical</span>
 									</div>
 									<span class="aatb-model-cost">1 token</span>

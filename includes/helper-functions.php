@@ -39,10 +39,10 @@ if ( ! function_exists('aatb_model_alias_pack') ) {
             // ECONOMY (default)
             default:
                 return [
-                    'canonical' => 'gpt-4o-mini',
-                    'engine'    => 'gpt-4o-mini',
+                    'canonical' => 'gpt-4.1-mini',
+                    'engine'    => 'gpt-4.1-mini',
                     'family'    => 'gpt4omini',
-                    'aliases'   => ['gpt-4o-mini','gpt4o-mini','4o-mini','mini'],
+                    'aliases'   => ['gpt-4.1-mini','gpt-4o-mini','gpt4o-mini','4o-mini','mini'],
                 ];
         }
     }
@@ -54,7 +54,7 @@ if ( ! function_exists('aatb_model_cost') ) {
         return match ( strtolower(trim($model)) ) {
             'gpt-4o'      => 5,
             'gpt-4.1'     => 3,
-            'gpt-4o-mini' => 1,
+            'gpt-4.1-mini' => 1,
             default       => 1,
         };
     }
@@ -80,12 +80,12 @@ function aatb_call_rankpilot_api( string $token, array $payload,
 
     // If model missing, read from settings (mini by default)
     if ( empty( $payload['model'] ) ) {
-        $payload['model'] = strtolower( $opts['model_choice'] ?? 'gpt-4o-mini' );
+        $payload['model'] = strtolower( $opts['model_choice'] ?? 'gpt-4.1-mini' );
     }
 
     // Normalize model name
     $pack      = aatb_model_alias_pack( (string) $payload['model'] );
-    $canonical = $pack['canonical'] ?? 'gpt-4o-mini';
+    $canonical = $pack['canonical'] ?? 'gpt-4.1-mini';
 
     $payload['model']   = $canonical;
     $payload['engine']  = $pack['engine']  ?? $canonical;
@@ -191,7 +191,7 @@ function aatb_check_token_status( string $token ): array {
             'POST'
         );
     } catch ( Exception $e ) {
-        return [ 'error' => $e->getMessage(), 'allowed_models' => [ 'gpt-4o-mini','gpt-4o','gpt-4.1' ] ];
+        return [ 'error' => $e->getMessage(), 'allowed_models' => [ 'gpt-4.1-mini','gpt-4o','gpt-4.1' ] ];
     }
 }
 
