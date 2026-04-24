@@ -2,7 +2,7 @@
 /*
 Plugin Name: AI Alt Text Builder
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.8
+Version:     1.0.9
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -15,7 +15,7 @@ License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.7' );
+define( 'AATB_VERSION',       '1.0.9' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
@@ -33,16 +33,14 @@ register_activation_hook( __FILE__, function () {
 		$opt = [];
 	}
 
-	if ( ! array_key_exists( 'site_token', $opt ) ) {
-		$opt['site_token'] = '';
-	}
+	if ( ! array_key_exists( 'site_token', $opt ) )    $opt['site_token'] = '';
+	if ( ! array_key_exists( 'trial_token', $opt ) )   $opt['trial_token'] = '';
+	if ( ! array_key_exists( 'trial_remaining', $opt ) ) $opt['trial_remaining'] = 0;
+	if ( ! array_key_exists( 'openai_key', $opt ) )    $opt['openai_key'] = '';
+	if ( ! array_key_exists( 'auto_generate', $opt ) ) $opt['auto_generate'] = '';
 
-	if ( empty( $opt['lang_choice'] ) ) {
-		$opt['lang_choice'] = 'en';
-	}
-	if ( empty( $opt['model_choice'] ) ) {
-		$opt['model_choice'] = 'gpt-4.1-mini';
-	}
+	if ( empty( $opt['lang_choice'] ) )  $opt['lang_choice']  = 'en';
+	if ( empty( $opt['model_choice'] ) ) $opt['model_choice'] = 'gpt-4.1-mini';
 
 	update_option( AATB_SETTINGS_SLUG, $opt );
 } );
@@ -171,6 +169,11 @@ final class AATB_Plugin {
 		add_filter( 'plugin_action_links_' . plugin_basename(__FILE__), [ $this, 'plugin_links' ] );
         add_action( 'wp_ajax_aatb_bulk_step', [ $this, 'bulk_step_ajax' ] );
         add_action( 'wp_ajax_aatb_bulk_cancel', [ $this, 'bulk_cancel_ajax' ] );
+        add_action( 'wp_ajax_aatb_trial_register', [ $this, 'trial_register_ajax' ] );
+        add_action( 'wp_ajax_aatb_save_byok_key', [ $this, 'save_byok_key_ajax' ] );
+        add_action( 'wp_ajax_aatb_remove_byok_key', [ $this, 'remove_byok_key_ajax' ] );
+        add_action( 'wp_ajax_aatb_remove_trial', [ $this, 'remove_trial_ajax' ] );
+        add_action( 'add_attachment', [ $this, 'auto_generate_on_upload' ] );
 	}
 
 	/* ……………………… MENU ……………………… */
@@ -214,9 +217,12 @@ $menu_css = '
 wp_add_inline_style( 'aatb-css', $menu_css );
 		wp_enqueue_script( 'aatb-js',  AATB_URL . 'admin/assets/js/admin.js',
 		                    [ 'jquery' ], AATB_VERSION, true );
+		$mode = function_exists( 'aatb_active_mode' ) ? aatb_active_mode() : 'none';
 		wp_localize_script( 'aatb-js', 'AATB_Ajax', [
-			'url'   => admin_url( 'admin-ajax.php' ),
-			'nonce' => wp_create_nonce( 'aatb_ajax' ),
+			'url'        => admin_url( 'admin-ajax.php' ),
+			'nonce'      => wp_create_nonce( 'aatb_ajax' ),
+			'mode'       => $mode,
+			'show_score' => $mode !== 'byok',
 		] );
 	}
 
@@ -232,8 +238,9 @@ $btn_label = esc_html__( 'Generate with AI Alt Text Builder', 'ai-alt-text-build
 $html = '<div style="margin-top:6px">
   <button type="button" class="button button-secondary aatb-gen"
     data-id="'.esc_attr( (string) $post->ID ).'">'.$btn_label.'</button>
-  <span id="aatb-status-'.esc_attr( (string) $post->ID ).'" style="margin-left:8px"></span></div>
-  <div style="margin-top:6px">
+  <span id="aatb-status-'.esc_attr( (string) $post->ID ).'" style="margin-left:8px"></span></div>';
+
+$html .= '<div style="margin-top:6px">
   <span style="background:'.esc_attr($col).';color:#fff;font-weight:600;border-radius:3px;
   padding:3px 6px;font-size:11px">'.esc_html( (string) $sc ).' / 100</span></div>';
 
@@ -282,8 +289,24 @@ $html = '<div style="margin-top:6px">
 		if ( ! $id )
 			wp_send_json_error( [ 'msg' => 'invalid id' ] );
 
+		$mode = aatb_active_mode();
+
 		try {
-			$data = $this->generate_via_rankpilot( $id );
+			switch ( $mode ) {
+				case 'pro':
+					$data = $this->generate_via_rankpilot( $id );
+					break;
+				case 'trial':
+					$data = $this->generate_via_trial( $id );
+					break;
+				case 'byok':
+					$data = $this->generate_via_byok( $id );
+					break;
+				default:
+					wp_send_json_error( [ 'msg' => 'Please configure AI Alt Text Builder in Settings.', 'setup' => true ] );
+					return;
+			}
+			$data['mode'] = $mode;
 			wp_send_json_success( $data );
 		} catch ( \Exception $e ) {
 			wp_send_json_error( [ 'msg' => $e->getMessage() ] );
@@ -368,14 +391,187 @@ $payload = [
 		return [ 'alt' => $alt ];
 	}
 
+	/* ———————————————————————————————————————————
+	 *  Trial API bridge
+	 * ——————————————————————————————————————————— */
+	private function generate_via_trial( int $attach_id ): array {
+		$opt   = get_option( AATB_SETTINGS_SLUG, [] );
+		$token = $opt['trial_token'] ?? '';
+		if ( ! $token )
+			throw new \Exception( 'No trial token. Please start a trial from Settings.' );
+
+		$img_url = wp_get_attachment_url( $attach_id );
+		if ( ! $img_url )
+			throw new \Exception( __( 'Cannot retrieve image URL.', 'ai-alt-text-builder' ) );
+
+		$prompt = aatb_base_prompt( 'en' );
+
+		$res = aatb_call_trial_api( $token, esc_url_raw( $img_url ), $prompt );
+
+		if ( ! empty( $res['error'] ) ) {
+			if ( ! empty( $res['exhausted'] ) ) {
+				throw new \Exception( 'Trial tokens exhausted. Enter your OpenAI API key or upgrade to Pro.' );
+			}
+			throw new \Exception( $res['error'] );
+		}
+
+		if ( empty( $res['alt_text'] ) )
+			throw new \Exception( 'Trial response empty' );
+
+		$alt = sanitize_text_field( $res['alt_text'] );
+		update_post_meta( $attach_id, '_wp_attachment_image_alt', $alt );
+		update_post_meta( $attach_id, '_aatb_score', aatb_length_score( $alt ) );
+
+		$remaining = (int) ( $res['remaining'] ?? 0 );
+		$opt['trial_remaining'] = $remaining;
+		update_option( AATB_SETTINGS_SLUG, $opt );
+
+		return [ 'alt' => $alt, 'remaining' => $remaining ];
+	}
+
+	/* ———————————————————————————————————————————
+	 *  BYOK: Direct OpenAI call
+	 * ——————————————————————————————————————————— */
+	private function generate_via_byok( int $attach_id ): array {
+		$opt = get_option( AATB_SETTINGS_SLUG, [] );
+		$key = $opt['openai_key'] ?? '';
+		if ( ! $key )
+			throw new \Exception( 'No OpenAI API key. Please add your key in Settings.' );
+
+		$img_url = wp_get_attachment_url( $attach_id );
+		if ( ! $img_url )
+			throw new \Exception( __( 'Cannot retrieve image URL.', 'ai-alt-text-builder' ) );
+
+		$prompt = aatb_base_prompt( 'en' );
+
+		$res = aatb_call_openai_direct( $key, esc_url_raw( $img_url ), $prompt );
+
+		if ( ! empty( $res['error'] ) )
+			throw new \Exception( $res['error'] );
+
+		if ( empty( $res['alt_text'] ) )
+			throw new \Exception( 'OpenAI response empty' );
+
+		$alt = sanitize_text_field( $res['alt_text'] );
+		update_post_meta( $attach_id, '_wp_attachment_image_alt', $alt );
+		update_post_meta( $attach_id, '_aatb_score', aatb_length_score( $alt ) );
+
+		return [ 'alt' => $alt ];
+	}
+
+	/* ———————————————————————————————————————————
+	 *  Trial register AJAX
+	 * ——————————————————————————————————————————— */
+	public function trial_register_ajax() {
+		if ( ! current_user_can( 'manage_options' ) )
+			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
+		check_ajax_referer( 'aatb_ajax', 'nonce' );
+
+		$res = wp_remote_post( 'https://rankpilotai.com/wp-json/rankpilotai/v1/trial-register', [
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'body'    => wp_json_encode( [
+				'site_url' => home_url(),
+				'plugin'   => 'ai-alt-text-builder',
+			] ),
+			'timeout' => 15,
+		] );
+
+		if ( is_wp_error( $res ) )
+			wp_send_json_error( [ 'msg' => $res->get_error_message() ] );
+
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		$json = json_decode( wp_remote_retrieve_body( $res ), true );
+
+		if ( $code !== 200 || empty( $json['trial_token'] ) )
+			wp_send_json_error( [ 'msg' => $json['error'] ?? 'Registration failed' ] );
+
+		$opt = get_option( AATB_SETTINGS_SLUG, [] );
+		$opt['trial_token']     = sanitize_text_field( $json['trial_token'] );
+		$opt['trial_remaining'] = (int) ( $json['remaining'] ?? 25 );
+		update_option( AATB_SETTINGS_SLUG, $opt );
+
+		wp_send_json_success( [
+			'trial_token' => $opt['trial_token'],
+			'remaining'   => $opt['trial_remaining'],
+			'mode'        => 'trial',
+		] );
+	}
+
+	/* ———————————————————————————————————————————
+	 *  BYOK key save/remove AJAX
+	 * ——————————————————————————————————————————— */
+	public function save_byok_key_ajax() {
+		if ( ! current_user_can( 'manage_options' ) )
+			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
+		check_ajax_referer( 'aatb_ajax', 'nonce' );
+
+		$key = preg_replace( '/\s+/', '', sanitize_text_field( wp_unslash( $_POST['openai_key'] ?? '' ) ) );
+		if ( ! $key || strpos( $key, 'sk-' ) !== 0 )
+			wp_send_json_error( [ 'msg' => 'Invalid API key. It must start with sk-' ] );
+
+		$opt = get_option( AATB_SETTINGS_SLUG, [] );
+		$opt['openai_key'] = $key;
+		update_option( AATB_SETTINGS_SLUG, $opt );
+
+		wp_send_json_success( [ 'mode' => 'byok' ] );
+	}
+
+	public function remove_byok_key_ajax() {
+		if ( ! current_user_can( 'manage_options' ) )
+			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
+		check_ajax_referer( 'aatb_ajax', 'nonce' );
+
+		$opt = get_option( AATB_SETTINGS_SLUG, [] );
+		$opt['openai_key'] = '';
+		update_option( AATB_SETTINGS_SLUG, $opt );
+
+		wp_send_json_success( [ 'mode' => aatb_active_mode() ] );
+	}
+
+	public function remove_trial_ajax() {
+		if ( ! current_user_can( 'manage_options' ) )
+			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
+		check_ajax_referer( 'aatb_ajax', 'nonce' );
+
+		$opt = get_option( AATB_SETTINGS_SLUG, [] );
+		$opt['trial_token']     = '';
+		$opt['trial_remaining'] = 0;
+		update_option( AATB_SETTINGS_SLUG, $opt );
+
+		wp_send_json_success( [ 'mode' => aatb_active_mode() ] );
+	}
+
+	/* ———————————————————————————————————————————
+	 *  Auto-generate on upload (Pro only)
+	 * ——————————————————————————————————————————— */
+	public function auto_generate_on_upload( $attach_id ) {
+		if ( aatb_active_mode() !== 'pro' ) return;
+
+		$opt = get_option( AATB_SETTINGS_SLUG, [] );
+		if ( empty( $opt['auto_generate'] ) ) return;
+
+		if ( ! wp_attachment_is_image( $attach_id ) ) return;
+
+		try {
+			$this->generate_via_rankpilot( $attach_id );
+		} catch ( \Exception $e ) {
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( '[AATB] Auto-generate failed for #' . $attach_id . ': ' . $e->getMessage() );
+			}
+		}
+	}
+
 	/* ………………… BULK + LIST FILTERS ……………… */
 	public function bulk_items( $a ) {
+  if ( aatb_active_mode() !== 'pro' ) return $a;
   $a['aatb_bulk_generate'] = esc_html__( 'Generate with AI Alt Text Builder', 'ai-alt-text-builder' );
   return $a;
 }
 
 	public function bulk_handle( $redirect, $action, $ids ) {
 		if ( $action !== 'aatb_bulk_generate' ) return $redirect;
+		if ( aatb_active_mode() !== 'pro' )
+			return add_query_arg( 'aatb_berror', 'proonly', $redirect );
 
 		$opt   = get_option( AATB_SETTINGS_SLUG, [] );
 		$token = $opt['site_token'] ?? '';
@@ -419,6 +615,9 @@ $payload = [
 			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
 
 		check_ajax_referer( 'aatb_ajax', 'nonce' );
+
+		if ( aatb_active_mode() !== 'pro' )
+			wp_send_json_error( [ 'msg' => 'Bulk generation is a Pro feature.' ], 403 );
 
 		$job_id = sanitize_text_field( $_POST['job'] ?? '' );
 		$job    = get_transient( 'aatb_job_' . $job_id );
@@ -544,6 +743,11 @@ $payload['custom_prompt'] = $cust;
             <button type="button" class="button" id="aatb-bulk-cancel" style="margin-left:10px">Cancel</button>
           </p></div>';
 }
+
+		if ( isset($_GET['aatb_berror']) && $_GET['aatb_berror'] === 'proonly' ) {
+			echo '<div class="notice notice-warning is-dismissible"><p><strong>AI Alt Text Builder:</strong> Bulk generation is a Pro feature. '
+			   . '<a href="https://rankpilotai.com/pricing/" target="_blank" rel="noopener">Upgrade to Pro</a></p></div>';
+		}
 
 		if ( isset($_GET['aatb_berror']) && $_GET['aatb_berror'] === 'notoken' ) {
 			echo '<div class="notice notice-error is-dismissible"><p><strong>AI Alt Text Builder:</strong> No Site Key configured. '

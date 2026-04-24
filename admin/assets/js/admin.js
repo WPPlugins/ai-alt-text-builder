@@ -1,4 +1,4 @@
-/*  AI Alt Text Builder — admin.js (1.0.0)  */
+/*  AI Alt Text Builder — admin.js (1.0.9)  */
 jQuery(function ($){
 
 	/*──────────────── Single “Generate” button ────────────────*/
@@ -54,7 +54,12 @@ jQuery(function ($){
 			   $badge.css({background:col}).text(sc+' / 100').show();
 			}
 
-			$stat.css('color', col).text('Done');
+			/* → Trial remaining counter */
+			if (r.data.remaining !== undefined) {
+				$stat.css('color', col).text('Done (' + r.data.remaining + ' left)');
+			} else {
+				$stat.css('color', col).text('Done');
+			}
 
 			/* → Update the badge in the list column */
 			const $cell = $('td.aatb_score[data-colname]').filter(function (){

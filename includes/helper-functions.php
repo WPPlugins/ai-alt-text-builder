@@ -1,6 +1,109 @@
 <?php
-/*  AI Alt Text Builder — Helpers  (1.0.0)  */
+/*  AI Alt Text Builder — Helpers  (1.0.9)  */
 if ( ! defined( 'ABSPATH' ) ) exit;
+
+/*───────────────────────────────────────────────────────────────
+ * Active mode: pro > byok > trial > none
+ *───────────────────────────────────────────────────────────────*/
+function aatb_active_mode(): string {
+    $opt = get_option( AATB_SETTINGS_SLUG, [] );
+    if ( ! empty( $opt['site_token'] ) ) return 'pro';
+    if ( ! empty( $opt['openai_key'] ) ) return 'byok';
+    if ( ! empty( $opt['trial_token'] ) ) return 'trial';
+    return 'none';
+}
+
+/*───────────────────────────────────────────────────────────────
+ * BYOK: Direct OpenAI Vision API call
+ *───────────────────────────────────────────────────────────────*/
+function aatb_call_openai_direct( string $api_key, string $image_url, string $prompt ): array {
+    $body = [
+        'model'       => 'gpt-4.1-mini',
+        'messages'    => [
+            [
+                'role'    => 'user',
+                'content' => [
+                    [ 'type' => 'text', 'text' => $prompt ],
+                    [ 'type' => 'image_url', 'image_url' => [ 'url' => $image_url, 'detail' => 'low' ] ],
+                ],
+            ],
+        ],
+        'max_tokens'  => 300,
+        'temperature' => 0.2,
+    ];
+
+    $res = wp_remote_post( 'https://api.openai.com/v1/chat/completions', [
+        'headers' => [
+            'Authorization' => 'Bearer ' . $api_key,
+            'Content-Type'  => 'application/json',
+        ],
+        'body'    => wp_json_encode( $body ),
+        'timeout' => 30,
+    ] );
+
+    if ( is_wp_error( $res ) ) {
+        return [ 'error' => $res->get_error_message() ];
+    }
+
+    $code = (int) wp_remote_retrieve_response_code( $res );
+    $raw  = wp_remote_retrieve_body( $res );
+    $json = json_decode( $raw, true );
+
+    if ( $code === 401 ) {
+        return [ 'error' => 'Invalid OpenAI API key. Please check your key in Settings.' ];
+    }
+    if ( $code === 429 ) {
+        return [ 'error' => 'OpenAI rate limit reached. Please try again in a moment.' ];
+    }
+    if ( $code !== 200 ) {
+        $msg = $json['error']['message'] ?? "OpenAI HTTP {$code}";
+        return [ 'error' => $msg ];
+    }
+
+    $content = $json['choices'][0]['message']['content'] ?? '';
+    $parsed  = json_decode( $content, true );
+
+    if ( ! $parsed ) {
+        if ( preg_match( '/\{[^}]*"alt_text"\s*:\s*"([^"]+)"/s', $content, $m ) ) {
+            return [ 'alt_text' => $m[1] ];
+        }
+        return [ 'alt_text' => trim( str_replace( [ '{', '}', '"' ], '', $content ) ) ];
+    }
+
+    return [ 'alt_text' => $parsed['alt_text'] ?? '' ];
+}
+
+/*───────────────────────────────────────────────────────────────
+ * Trial: Call backend /trial-alt endpoint
+ *───────────────────────────────────────────────────────────────*/
+function aatb_call_trial_api( string $trial_token, string $image_url, string $prompt ): array {
+    $data = [
+        'trial_token' => $trial_token,
+        'image_url'   => $image_url,
+        'prompt'      => $prompt,
+        'domain'      => home_url(),
+    ];
+
+    $res = wp_remote_post( 'https://rankpilotai.com/wp-json/rankpilotai/v1/trial-alt', [
+        'headers' => [ 'Content-Type' => 'application/json' ],
+        'body'    => wp_json_encode( $data ),
+        'timeout' => 30,
+    ] );
+
+    if ( is_wp_error( $res ) ) {
+        return [ 'error' => $res->get_error_message() ];
+    }
+
+    $code = (int) wp_remote_retrieve_response_code( $res );
+    $json = json_decode( wp_remote_retrieve_body( $res ), true );
+
+    if ( $code !== 200 ) {
+        $msg = $json['error'] ?? "Trial API HTTP {$code}";
+        return [ 'error' => $msg, 'exhausted' => ! empty( $json['exhausted'] ) ];
+    }
+
+    return $json;
+}
 
 /*───────────────────────────────────────────────────────────────
  * Safe fallback: model alias pack (always returns an array)

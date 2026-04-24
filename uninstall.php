@@ -44,4 +44,9 @@ $wpdb->query(
 	)
 );
 
+/* Clean up any bulk job transients that might be lingering. */
+$wpdb->query(
+	"DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_aatb_job_%' OR option_name LIKE '_transient_timeout_aatb_job_%'"
+);
+
 /* Note: We deliberately do not touch core/third-party fields like _wp_attachment_image_alt. */
