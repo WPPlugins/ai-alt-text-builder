@@ -1,4 +1,4 @@
-/*  AI Alt Text Builder — admin.js (1.0.9)  */
+/*  AI Alt Text Builder — admin.js (1.0.10)  */
 jQuery(function ($){
 
 	/*──────────────── Single “Generate” button ────────────────*/

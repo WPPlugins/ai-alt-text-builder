@@ -2,9 +2,9 @@
 Contributors: rankpilotai
 Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
-Tested up to: 6.9.1
+Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.9
+Stable tag: 1.0.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,10 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.10 =
+* Compatibility: tested up to WordPress 7.0.
+* Maintenance: minor housekeeping and copy cleanup. No functional changes.
 
 = 1.0.9 =
 * NEW: Three-mode system - Trial (25 free tokens), BYOK (your own OpenAI key), Pro (RankPilotAI).

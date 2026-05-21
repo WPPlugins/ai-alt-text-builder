@@ -1,5 +1,5 @@
 <?php
-/*  AI Alt Text Builder — Helpers  (1.0.9)  */
+/*  AI Alt Text Builder — Helpers  (1.0.10)  */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 /*───────────────────────────────────────────────────────────────
