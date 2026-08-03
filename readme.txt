@@ -4,7 +4,7 @@ Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.13
+Stable tag: 1.0.14
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -92,6 +92,10 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 
 == Changelog ==
 
+= 1.0.14 =
+* Maintenance: added the missing "Plugin URI" header and translated remaining inline code comments to English.
+* Compatibility: re-verified with WordPress 7.0.
+
 = 1.0.13 =
 * Maintenance: routine housekeeping, minor code cleanup and performance tuning. No functional changes.
 * Compatibility: re-verified with WordPress 7.0.
@@ -151,4 +155,5 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 * Language selector and prompt improvements.
 * New settings UI, bulk actions polish and sortable “Alt Score” column.
 * Stability and compatibility tweaks on admin screens.
+
 

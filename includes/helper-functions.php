@@ -125,7 +125,7 @@ if ( ! function_exists('aatb_model_alias_pack') ) {
                     'aliases'   => ['gpt-4.1','gpt-4-1','gpt_4_1','gpt41','gpt4.1'],
                 ];
 
-            // PREMIUM (4o ve 4-turbo aynı aileye map)
+            // PREMIUM (4o and 4-turbo map to the same family)
             case 'gpt-4o':
             case 'gpt4o':
             case 'o4':
@@ -248,7 +248,7 @@ function aatb_call_rankpilot_api( string $token, array $payload,
 
     $res = aatb_http_json( $url, $data, $method, $extra );
 
-    // WP_Error ise, sadece hata mesajını kısa şekilde logla
+    // On WP_Error, log just a short error message
     if ( is_wp_error( $res ) ) {
         if ( defined('WP_DEBUG') && WP_DEBUG ) {
             error_log(
