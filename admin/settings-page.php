@@ -325,7 +325,7 @@ function aatb_render_settings_page() {
 				<div class="aatb-usage-grid">
 					<div class="aatb-usage-stat">
 						<span class="aatb-usage-label">Website</span>
-						<span class="aatb-usage-value"><?php echo esc_html( parse_url( home_url(), PHP_URL_HOST ) ); ?></span>
+						<span class="aatb-usage-value"><?php echo esc_html( wp_parse_url( home_url(), PHP_URL_HOST ) ); ?></span>
 					</div>
 					<div class="aatb-usage-stat">
 						<span class="aatb-usage-label">Used</span>

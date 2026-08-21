@@ -98,7 +98,7 @@ function aatb_call_trial_api( string $trial_token, string $image_url, string $pr
     $json = json_decode( wp_remote_retrieve_body( $res ), true );
 
     if ( $code !== 200 ) {
-        $msg = $json['error'] ?? "Trial API HTTP {$code}";
+        $msg = isset( $json['error'] ) && is_scalar( $json['error'] ) ? (string) $json['error'] : "Trial API HTTP {$code}";
         return [ 'error' => $msg, 'exhausted' => ! empty( $json['exhausted'] ) ];
     }
 
@@ -232,7 +232,7 @@ function aatb_call_rankpilot_api( string $token, array $payload,
         'plugin'     => 'ai-alt-text-builder',
         'site_token' => trim( (string) $token ),
         'site_url'   => home_url(),
-        'domain'     => parse_url( home_url(), PHP_URL_HOST ),
+        'domain'     => wp_parse_url( home_url(), PHP_URL_HOST ),
     ];
 
     $url  = 'https://rankpilotai.com/wp-json/rankpilotai/v1' . $route;
@@ -251,11 +251,13 @@ function aatb_call_rankpilot_api( string $token, array $payload,
     // On WP_Error, log just a short error message
     if ( is_wp_error( $res ) ) {
         if ( defined('WP_DEBUG') && WP_DEBUG ) {
+            // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug output, gated by WP_DEBUG.
             error_log(
                 '[AATB ERROR] HTTP error on route ' . $route . ': ' .
                 implode( '; ', $res->get_error_messages() )
             );
         }
+        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
         throw new Exception( $res->get_error_message() );
     }
 
@@ -273,9 +275,11 @@ function aatb_call_rankpilot_api( string $token, array $payload,
 
         if ( defined('WP_DEBUG') && WP_DEBUG ) {
             $dbg = $msg ?: 'HTTP ' . $code;
+            // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug output, gated by WP_DEBUG.
             error_log('[AATB ERROR] Non-200 response on route ' . $route . ': ' . $dbg);
         }
 
+        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
         throw new Exception( $msg ?: "HTTP {$code}" );
     }
 

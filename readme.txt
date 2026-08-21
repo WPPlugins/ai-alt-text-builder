@@ -4,7 +4,7 @@ Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.15
+Stable tag: 1.0.16
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,12 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.16 =
+* Fix: removed a PHP warning ("Undefined array key") that the plugin raised every time WordPress built the attachment fields, which is on every media modal open. WordPress does not define an `html` key for the alternative text field, and the plugin appended to it without checking. On sites that display PHP notices, the warning could leak into the media modal response.
+* Hardening: if the trial API returns a structured error object instead of a string, the request no longer ends in a fatal error; the message is shown to you instead.
+* Maintenance: the plugin now passes the official WordPress Plugin Check with zero errors. This covers output escaping, translator comments on every placeholder string, wp_parse_url(), and prepared uninstall queries. Where a check does not apply, the exemption is documented inline with its reason rather than left silent.
+* Compatibility: verified on a real WordPress 7.1 install, including the Media Library list table, the media modal and the post editor.
 
 = 1.0.15 =
 * NEW: the Alt Score column in the Media Library is now sortable, as the description has always claimed. Empty ALT text sorts as 0, matching the badge.

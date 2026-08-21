@@ -3,7 +3,7 @@
 Plugin Name: AI Alt Text Builder
 Plugin URI:  https://rankpilotai.com/
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.15
+Version:     1.0.16
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -16,7 +16,7 @@ License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.15' );
+define( 'AATB_VERSION',       '1.0.16' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
@@ -250,7 +250,7 @@ $html .= '<div style="margin-top:6px">
   padding:3px 6px;font-size:11px">'.esc_html( (string) $sc ).' / 100</span></div>';
 
 		$key = isset( $fields['image_alt'] ) ? 'image_alt' : 'alt';
-		$fields[ $key ]['html'] .= $html;
+		$fields[ $key ]['html'] = ( $fields[ $key ]['html'] ?? '' ) . $html;
 		return $fields;
 	}
 
@@ -336,11 +336,13 @@ $html .= '<div style="margin-top:6px">
 		$supported = [ 'image/jpeg', 'image/png', 'image/webp', 'image/gif' ];
 
 		if ( ! in_array( $mime, $supported, true ) ) {
-			throw new \Exception( sprintf(
+			$message = sprintf(
 				/* translators: %s: file MIME type of the attachment, for example image/svg+xml. */
 				__( 'This file type (%s) cannot be analysed. Supported types are JPEG, PNG, WebP and GIF.', 'ai-alt-text-builder' ),
-				esc_html( $mime !== '' ? $mime : 'unknown' )
-			) );
+				$mime !== '' ? $mime : 'unknown'
+			);
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
+			throw new \Exception( $message );
 		}
 	}
 
@@ -355,6 +357,7 @@ $html .= '<div style="margin-top:6px">
 
 		$stat = aatb_check_token_status( $token );
 		if ( ! empty( $stat['error'] ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( 'Token check: '.$stat['error'] );
 		}
 
@@ -365,19 +368,23 @@ $html .= '<div style="margin-top:6px">
 
 		// Token guard
 		if ( $remaining <= 0 ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( __( 'No tokens left. Please top up.', 'ai-alt-text-builder' ) );
 		}
 		if ( $remaining < $need ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( __( 'Not enough tokens for the selected model.', 'ai-alt-text-builder' ) );
 		}
 
 		// Vision check (UI only offers supported models, but keep this defensive)
 		if ( ! in_array( strtolower($model), aatb_vision_models(), true ) ) {
-			throw new \Exception( sprintf(
+			$message = sprintf(
 	/* translators: %s: name of the selected AI model. */
 	__( 'Selected model (%s) does not support image analysis.', 'ai-alt-text-builder' ),
 	esc_html( $model )
-) );
+);
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
+			throw new \Exception( $message );
 		}
 
 		$file     = wp_get_attachment_metadata( $attach_id );
@@ -386,6 +393,7 @@ $html .= '<div style="margin-top:6px">
 
 		$img_url = wp_get_attachment_url( $attach_id );
 		if ( ! $img_url )
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( __( 'Cannot retrieve image URL.', 'ai-alt-text-builder' ) );
 
 		$base = aatb_base_prompt( $lang );
@@ -433,6 +441,7 @@ $payload = [
 
 		$img_url = wp_get_attachment_url( $attach_id );
 		if ( ! $img_url )
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( __( 'Cannot retrieve image URL.', 'ai-alt-text-builder' ) );
 
 		$prompt = aatb_base_prompt( 'en' );
@@ -443,6 +452,7 @@ $payload = [
 			if ( ! empty( $res['exhausted'] ) ) {
 				throw new \Exception( 'Trial tokens exhausted. Enter your OpenAI API key or upgrade to Pro.' );
 			}
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( $res['error'] );
 		}
 
@@ -473,6 +483,7 @@ $payload = [
 
 		$img_url = wp_get_attachment_url( $attach_id );
 		if ( ! $img_url )
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( __( 'Cannot retrieve image URL.', 'ai-alt-text-builder' ) );
 
 		$prompt = aatb_base_prompt( 'en' );
@@ -480,6 +491,7 @@ $payload = [
 		$res = aatb_call_openai_direct( $key, esc_url_raw( $img_url ), $prompt );
 
 		if ( ! empty( $res['error'] ) )
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
 			throw new \Exception( $res['error'] );
 
 		if ( empty( $res['alt_text'] ) )
@@ -589,6 +601,7 @@ $payload = [
 			$this->generate_via_rankpilot( $attach_id );
 		} catch ( \Exception $e ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug output, gated by WP_DEBUG.
 				error_log( '[AATB] Auto-generate failed for #' . $attach_id . ': ' . $e->getMessage() );
 			}
 		}
@@ -767,6 +780,7 @@ $payload['custom_prompt'] = $cust;
 	/* ………………… BULK NOTICES ………………… */
 	public function bulk_notice() {
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( isset($_GET['aatb_job']) ) {
     echo '<div class="notice notice-info"><p><strong>AI Alt Text Builder:</strong> Running bulk job… 
             <span id="aatb-bulk-p">processed 0/0 - success 0, failed 0</span>
@@ -774,21 +788,25 @@ $payload['custom_prompt'] = $cust;
           </p></div>';
 }
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( isset($_GET['aatb_berror']) && $_GET['aatb_berror'] === 'proonly' ) {
 			echo '<div class="notice notice-warning is-dismissible"><p><strong>AI Alt Text Builder:</strong> Bulk generation is a Pro feature. '
 			   . '<a href="https://rankpilotai.com/pricing/" target="_blank" rel="noopener">Upgrade to Pro</a></p></div>';
 		}
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( isset($_GET['aatb_berror']) && $_GET['aatb_berror'] === 'notoken' ) {
 			echo '<div class="notice notice-error is-dismissible"><p><strong>AI Alt Text Builder:</strong> No Site Key configured. '
 			   . '<a href="' . esc_url( admin_url('admin.php?page=ai-alt-text-builder&tab=site-key') ) . '">Add your Site Key</a> to continue.</p></div>';
 		}
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( ! empty($_GET['aatb_bzerotok']) ) {
 			echo '<div class="notice notice-error is-dismissible"><p><strong>AI Alt Text Builder:</strong> Failed: no tokens left. '
 			   . '<a href="' . esc_url( home_url('/tokens-1/?plugin=ai-alt-text-builder') ) . '" target="_blank" rel="noopener">Buy Tokens</a> to continue.</p></div>';
 		}
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( ! empty($_GET['aatb_binsufficient']) ) {
 			echo '<div class="notice notice-warning is-dismissible"><p><strong>AI Alt Text Builder:</strong> Not enough tokens for the selected model. '
 			   . 'Please switch to a cheaper model from '
@@ -796,6 +814,7 @@ $payload['custom_prompt'] = $cust;
 			   . 'or <a href="' . esc_url( home_url('/tokens-1/?plugin=ai-alt-text-builder') ) . '" target="_blank" rel="noopener">Buy Tokens</a>.</p></div>';
 		}
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( ! empty($_GET['aatb_binsupported']) ) {
 			echo '<div class="notice notice-warning is-dismissible"><p><strong>AI Alt Text Builder:</strong> '
 			   . 'The selected model does not support image analysis. '
@@ -803,29 +822,35 @@ $payload['custom_prompt'] = $cust;
 			   . '<a href="' . esc_url( admin_url('admin.php?page=ai-alt-text-builder&tab=alt-settings') ) . '">Alt-Text Settings</a>.</p></div>';
 		}
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameters, no state change.
 				if ( isset( $_GET['aatb_done'] ) || isset( $_GET['aatb_fail'] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 			$d = isset( $_GET['aatb_done'] ) ? (int) $_GET['aatb_done'] : 0;
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 			$f = isset( $_GET['aatb_fail'] ) ? (int) $_GET['aatb_fail'] : 0;
 
 			if ( $d > 0 ) {
 				printf(
 					'<div class="notice notice-success is-dismissible"><p><strong>%s:</strong> %s</p></div>',
 					esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
-					sprintf(
-						esc_html__( 'Generated for %d image(s).', 'ai-alt-text-builder' ),
+					esc_html( sprintf(
+						/* translators: %d: number of images that received alt text. */
+						__( 'Generated for %d image(s).', 'ai-alt-text-builder' ),
 						$d
-					)
+					) )
 				);
 			}
 
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 			if ( $f > 0 && empty( $_GET['aatb_bzerotok'] ) ) {
 				printf(
 					'<div class="notice notice-error is-dismissible"><p><strong>%s:</strong> %s</p></div>',
 					esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
-					sprintf(
-						esc_html__( 'Failed for %d image(s).', 'ai-alt-text-builder' ),
+					esc_html( sprintf(
+						/* translators: %d: number of images that could not be processed. */
+						__( 'Failed for %d image(s).', 'ai-alt-text-builder' ),
 						$f
-					)
+					) )
 				);
 			}
 		}
@@ -834,6 +859,7 @@ $payload['custom_prompt'] = $cust;
 	/* ………………… MEDIA LIST FILTER ……………… */
 	public function filter_dd() {
 		if ( get_current_screen()->post_type !== 'attachment' ) return;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		$sel = isset($_GET['aatb_alt_filter']) ? sanitize_key( wp_unslash( $_GET['aatb_alt_filter'] ) ) : '';
 		echo '<select name="aatb_alt_filter">
 		<option value="">'.esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ).'</option>
@@ -844,9 +870,12 @@ $payload['custom_prompt'] = $cust;
 	public function filter_query( $clauses, $query ) {
 		global $wpdb;
 		if ( $query->get( 'post_type' ) !== 'attachment' ) return $clauses;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list-table filter parameter, no state change.
 		$f = isset($_GET['aatb_alt_filter']) ? sanitize_key( wp_unslash( $_GET['aatb_alt_filter'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list-table sort parameter, no state change.
 		if ( isset( $_GET['orderby'] ) && sanitize_key( wp_unslash( $_GET['orderby'] ) ) === 'aatb_score'
 		     && is_admin() && $query->is_main_query() ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list-table sort parameter, no state change.
 			$dir = ( isset( $_GET['order'] ) && strtolower( sanitize_key( wp_unslash( $_GET['order'] ) ) ) === 'asc' ) ? 'ASC' : 'DESC';
 			$clauses['join']   .= " LEFT JOIN {$wpdb->postmeta} AS aatb_sc ON (aatb_sc.post_id = {$wpdb->posts}.ID AND aatb_sc.meta_key = '_aatb_score')"
 			                    . " LEFT JOIN {$wpdb->postmeta} AS aatb_al ON (aatb_al.post_id = {$wpdb->posts}.ID AND aatb_al.meta_key = '_wp_attachment_image_alt')";
