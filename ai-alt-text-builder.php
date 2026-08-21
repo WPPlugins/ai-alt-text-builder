@@ -3,20 +3,20 @@
 Plugin Name: AI Alt Text Builder
 Plugin URI:  https://rankpilotai.com/
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.14
+Version:     1.0.15
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
 Domain Path: /languages
 Requires at least: 5.8
-Tested up to:      7.0
+Tested up to:      7.1
 Requires PHP:      7.4
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.14' );
+define( 'AATB_VERSION',       '1.0.15' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
@@ -160,6 +160,7 @@ final class AATB_Plugin {
 		add_filter( 'attachment_fields_to_edit', [ $this, 'ui'   ], 10, 2 );
 		add_filter( 'attachment_fields_to_save', [ $this, 'save' ], 10, 2 );
 		add_filter( 'manage_upload_columns',      [ $this, 'add_col' ] );
+		add_filter( 'manage_upload_sortable_columns', [ $this, 'sortable_col' ] );
 		add_action( 'manage_media_custom_column', [ $this, 'col'     ], 10, 2 );
 		add_action( 'wp_ajax_aatb_generate_alt',  [ $this, 'ajax' ] );
 		add_filter( 'bulk_actions-upload',        [ $this, 'bulk_items'  ] );
@@ -194,7 +195,10 @@ final class AATB_Plugin {
 	public function assets( $hook ) {
 		$need = in_array( $hook, [ 'upload.php', 'media.php' ], true )
       || ( strpos( (string) $hook, 'ai-alt-text-builder' ) !== false )
-      || ( $hook === 'post.php' && function_exists('get_current_screen') && ( get_current_screen()->post_type ?? '' ) === 'attachment' );
+      || ( $hook === 'post.php' && function_exists('get_current_screen') && ( get_current_screen()->post_type ?? '' ) === 'attachment' )
+      // The media modal renders our button through attachment_fields_to_edit on any
+      // screen that loads it, so follow the modal instead of listing screens.
+      || wp_script_is( 'media-editor', 'enqueued' );
 		if ( ! $need ) return;
 
 		wp_enqueue_style ( 'aatb-css', AATB_URL . 'admin/assets/css/admin.css', [], AATB_VERSION );
@@ -269,6 +273,11 @@ $html .= '<div style="margin-top:6px">
 	return $c;
 }
 
+	public function sortable_col( $c ) {
+		$c['aatb_score'] = 'aatb_score';
+		return $c;
+	}
+
 	public function col( $col, $id ) {
 		if ( $col !== 'aatb_score' ) return;
 		$alt = get_post_meta( $id, '_wp_attachment_image_alt', true );
@@ -317,7 +326,27 @@ $html .= '<div style="margin-top:6px">
 	/* ———————————————————————————————————————————
 	 *  RankPilotAI API bridge
 	 * ——————————————————————————————————————————— */
+	/**
+	 * Vision models accept a narrow set of raster formats. WordPress 7.1 lets the
+	 * browser convert and generate files before upload, so the Media Library can
+	 * hold types the API will reject. Fail early instead of spending a token.
+	 */
+	private function assert_supported_image( int $attach_id ): void {
+		$mime      = (string) get_post_mime_type( $attach_id );
+		$supported = [ 'image/jpeg', 'image/png', 'image/webp', 'image/gif' ];
+
+		if ( ! in_array( $mime, $supported, true ) ) {
+			throw new \Exception( sprintf(
+				/* translators: %s: file MIME type of the attachment, for example image/svg+xml. */
+				__( 'This file type (%s) cannot be analysed. Supported types are JPEG, PNG, WebP and GIF.', 'ai-alt-text-builder' ),
+				esc_html( $mime !== '' ? $mime : 'unknown' )
+			) );
+		}
+	}
+
 	private function generate_via_rankpilot( int $attach_id ): array {
+
+		$this->assert_supported_image( $attach_id );
 
 		$opt   = get_option( AATB_SETTINGS_SLUG, [] );
 		$token = $opt['site_token'] ?? '';
@@ -345,6 +374,7 @@ $html .= '<div style="margin-top:6px">
 		// Vision check (UI only offers supported models, but keep this defensive)
 		if ( ! in_array( strtolower($model), aatb_vision_models(), true ) ) {
 			throw new \Exception( sprintf(
+	/* translators: %s: name of the selected AI model. */
 	__( 'Selected model (%s) does not support image analysis.', 'ai-alt-text-builder' ),
 	esc_html( $model )
 ) );
@@ -434,6 +464,8 @@ $payload = [
 	 *  BYOK: Direct OpenAI call
 	 * ——————————————————————————————————————————— */
 	private function generate_via_byok( int $attach_id ): array {
+		$this->assert_supported_image( $attach_id );
+
 		$opt = get_option( AATB_SETTINGS_SLUG, [] );
 		$key = $opt['openai_key'] ?? '';
 		if ( ! $key )
@@ -620,7 +652,7 @@ $payload = [
 		if ( aatb_active_mode() !== 'pro' )
 			wp_send_json_error( [ 'msg' => 'Bulk generation is a Pro feature.' ], 403 );
 
-		$job_id = sanitize_text_field( $_POST['job'] ?? '' );
+		$job_id = sanitize_text_field( wp_unslash( $_POST['job'] ?? '' ) );
 		$job    = get_transient( 'aatb_job_' . $job_id );
 		if ( ! $job || empty( $job['ids'] ) )
 			wp_send_json_error( [ 'msg' => 'no_job' ], 404 );
@@ -723,7 +755,7 @@ $payload['custom_prompt'] = $cust;
 			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
 		check_ajax_referer( 'aatb_ajax', 'nonce' );
 
-		$job_id = sanitize_text_field( $_POST['job'] ?? '' );
+		$job_id = sanitize_text_field( wp_unslash( $_POST['job'] ?? '' ) );
 		$job    = get_transient( 'aatb_job_' . $job_id );
 		if ( ! $job ) wp_send_json_error( [ 'msg' => 'no_job' ], 404 );
 
@@ -736,9 +768,6 @@ $payload['custom_prompt'] = $cust;
 	public function bulk_notice() {
 
 		if ( isset($_GET['aatb_job']) ) {
-    $job   = sanitize_text_field( $_GET['aatb_job'] );
-    $nonce = wp_create_nonce('aatb_ajax');
-
     echo '<div class="notice notice-info"><p><strong>AI Alt Text Builder:</strong> Running bulk job… 
             <span id="aatb-bulk-p">processed 0/0 - success 0, failed 0</span>
             <button type="button" class="button" id="aatb-bulk-cancel" style="margin-left:10px">Cancel</button>
@@ -816,6 +845,17 @@ $payload['custom_prompt'] = $cust;
 		global $wpdb;
 		if ( $query->get( 'post_type' ) !== 'attachment' ) return $clauses;
 		$f = isset($_GET['aatb_alt_filter']) ? sanitize_key( wp_unslash( $_GET['aatb_alt_filter'] ) ) : '';
+		if ( isset( $_GET['orderby'] ) && sanitize_key( wp_unslash( $_GET['orderby'] ) ) === 'aatb_score'
+		     && is_admin() && $query->is_main_query() ) {
+			$dir = ( isset( $_GET['order'] ) && strtolower( sanitize_key( wp_unslash( $_GET['order'] ) ) ) === 'asc' ) ? 'ASC' : 'DESC';
+			$clauses['join']   .= " LEFT JOIN {$wpdb->postmeta} AS aatb_sc ON (aatb_sc.post_id = {$wpdb->posts}.ID AND aatb_sc.meta_key = '_aatb_score')"
+			                    . " LEFT JOIN {$wpdb->postmeta} AS aatb_al ON (aatb_al.post_id = {$wpdb->posts}.ID AND aatb_al.meta_key = '_wp_attachment_image_alt')";
+			// An empty ALT is shown as 0 in the column, so sort it as 0 as well.
+			$clauses['orderby'] = "CASE WHEN aatb_al.meta_value IS NULL OR aatb_al.meta_value = '' THEN 0"
+			                    . " ELSE CAST(aatb_sc.meta_value AS UNSIGNED) END {$dir}, {$wpdb->posts}.ID DESC";
+			$clauses['groupby'] = "{$wpdb->posts}.ID";
+		}
+
 		if ( $f === 'with' ) {
 			$clauses['where'] .=" AND EXISTS(SELECT 1 FROM {$wpdb->postmeta}
 				WHERE post_id={$wpdb->posts}.ID AND meta_key='_wp_attachment_image_alt' AND meta_value!='')";

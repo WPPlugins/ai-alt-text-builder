@@ -30,7 +30,7 @@ function aatb_render_settings_page() {
 		}
 
 		/* Save Site Key (Pro) */
-		if ( $_POST['aatb_action'] === 'aatb_save_site_key' ) {
+		if ( $action === 'aatb_save_site_key' ) {
 			$new = sanitize_text_field( wp_unslash( $_POST['site_token'] ?? '' ) );
 			$chk = $new ? aatb_check_token_status( $new ) : [ 'error' => 'empty' ];
 
@@ -48,17 +48,17 @@ function aatb_render_settings_page() {
 		}
 
 		/* Alt-Text settings (model + language + custom prompt + auto_generate) */
-		if ( $_POST['aatb_action'] === 'aatb_save_alt_settings' ) {
+		if ( $action === 'aatb_save_alt_settings' ) {
 			$allowed = ['gpt-4.1-mini','gpt-4o','gpt-4.1'];
-			$chosen  = sanitize_text_field( $_POST['model_choice'] ?? 'gpt-4.1-mini' );
+			$chosen  = sanitize_text_field( wp_unslash( $_POST['model_choice'] ?? 'gpt-4.1-mini' ) );
 			$opt['model_choice'] = in_array( $chosen, $allowed, true ) ? $chosen : 'gpt-4.1-mini';
 
-			$sel = sanitize_text_field( $_POST['lang_choice'] ?? 'en' );
+			$sel = sanitize_text_field( wp_unslash( $_POST['lang_choice'] ?? 'en' ) );
 			$opt['lang_choice'] = ( $sel === 'other' )
-				? sanitize_text_field( $_POST['lang_custom'] ?? 'en' )
+				? sanitize_text_field( wp_unslash( $_POST['lang_custom'] ?? 'en' ) )
 				: $sel;
 
-			$cp = sanitize_textarea_field( $_POST['custom_prompt'] ?? '' );
+			$cp = sanitize_textarea_field( wp_unslash( $_POST['custom_prompt'] ?? '' ) );
 			if ( mb_strlen( $cp ) > 1500 ) { $cp = mb_substr( $cp, 0, 1500 ); }
 			$opt['custom_prompt'] = $cp;
 

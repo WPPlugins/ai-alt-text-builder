@@ -2,9 +2,9 @@
 Contributors: rankpilotai
 Tags: alt text, images, media library, accessibility, seo
 Requires at least: 5.8
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.14
+Stable tag: 1.0.15
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,13 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.15 =
+* NEW: the Alt Score column in the Media Library is now sortable, as the description has always claimed. Empty ALT text sorts as 0, matching the badge.
+* Fix: the "Generate with AI" button inside the media modal no longer appears without the script that powers it. The button used to render on any screen that opens the modal, while its JavaScript only loaded on the Media Library and attachment screens, so clicking it did nothing.
+* Fix: files the vision models cannot read (SVG, HEIC, AVIF and similar) are now rejected up front with a clear message instead of consuming a token on a request that was going to fail. WordPress 7.1 lets the browser convert and generate files before upload, so the Media Library can hold more formats than before.
+* Hardening: request values are unslashed before sanitizing, and the uninstall cleanup query is now prepared with esc_like().
+* Compatibility: tested with WordPress 7.1.
 
 = 1.0.14 =
 * Maintenance: added the missing "Plugin URI" header and translated remaining inline code comments to English.
