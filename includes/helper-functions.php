@@ -14,6 +14,23 @@ function aatb_active_mode(): string {
 }
 
 /*───────────────────────────────────────────────────────────────
+ * Turn an API error value into a readable message.
+ * APIs may return a plain string or a structured object such as
+ * {"error":{"message":"..."}}; anything else falls back.
+ *───────────────────────────────────────────────────────────────*/
+function aatb_error_text( $value, string $fallback = '' ): string {
+    if ( is_scalar( $value ) && '' !== (string) $value ) return (string) $value;
+    if ( is_array( $value ) ) {
+        foreach ( [ 'message', 'detail', 'error', 'msg' ] as $k ) {
+            if ( isset( $value[ $k ] ) && is_scalar( $value[ $k ] ) && '' !== (string) $value[ $k ] ) {
+                return (string) $value[ $k ];
+            }
+        }
+    }
+    return $fallback;
+}
+
+/*───────────────────────────────────────────────────────────────
  * BYOK: Direct OpenAI Vision API call
  *───────────────────────────────────────────────────────────────*/
 function aatb_call_openai_direct( string $api_key, string $image_url, string $prompt ): array {
@@ -269,7 +286,10 @@ function aatb_call_rankpilot_api( string $token, array $payload,
         $msg = null;
         if ( is_array($json) ) {
             foreach ( ['error_detail','message','detail','error','msg','reason'] as $k ) {
-                if ( ! empty($json[$k]) ) { $msg = $json[$k]; break; }
+                if ( empty($json[$k]) ) continue;
+                $msg = aatb_error_text( $json[$k] );
+                if ( '' !== $msg ) break;
+                $msg = null;
             }
         }
 

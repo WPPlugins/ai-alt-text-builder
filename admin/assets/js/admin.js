@@ -38,7 +38,7 @@ jQuery(function ($){
 			$('input[name="attachments['+id+'][alt]"]').val( alt );
 
 			/* → Compute a simple score */
-			const len = $.trim( alt ).length;
+			const len = ( alt == null ? '' : String( alt ) ).trim().length;
 			let   sc  = 0;
 			if      ( len === 0   ) sc = 0;
 			else if ( len <= 125 ) sc = 100;

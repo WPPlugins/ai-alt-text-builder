@@ -1,18 +1,23 @@
-=== AI Alt Text Builder ===
+=== AI Alt Text Builder – Alt Text Generator for Image SEO & Accessibility ===
 Contributors: rankpilotai
-Tags: alt text, images, media library, accessibility, seo
+Tags: alt text, alt text generator, image seo, accessibility, ai
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.16
+Stable tag: 1.0.17
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Generate SEO-friendly ALT text for your images. Free forever with your own OpenAI API key, or start with 25 free tokens.
+AI alt text generator: fix missing image alt text in one click or in bulk, for better image SEO and accessibility. 25 free generations, no API key.
 
 == Description ==
-AI Alt Text Builder generates concise, descriptive ALT text for images in the Media Library.
-Works immediately after install: start a free trial (25 tokens, no API key needed), use your own OpenAI API key for unlimited generations, or upgrade to Pro for bulk, auto-generate, and more.
+AI Alt Text Builder writes accurate, descriptive alt text for the images in your Media Library, in one click or in bulk.
+
+Images without alt text cost you twice. Search engines cannot tell what the image shows, so it ranks lower in Google Images, and screen reader users hear nothing at all. Accessibility standards such as WCAG 2.1, which both the ADA Title II rule in the US and the European Accessibility Act in the EU build on, require a text alternative for every meaningful image.
+
+**Start free in seconds:** 25 free generations, no sign-up and no API key. Prefer your own OpenAI API key? Then single-image generations are unlimited, and you only pay OpenAI's usage.
+
+**Fixing hundreds of images?** Pro writes alt text for your whole Media Library in bulk and can fill it in automatically on every new upload. Plans start at $2.99/month, billed yearly. [See pricing](https://rankpilotai.com/ai-alt-text-builder-pricing/)
 
 == Highlights ==
 
@@ -20,7 +25,8 @@ Works immediately after install: start a free trial (25 tokens, no API key neede
 - **BYOK mode** - use your own OpenAI API key for unlimited single image generations
 - One-click “Generate with AI” button on Media Library items and the attachment edit screen
 - Automatically saves to `_wp_attachment_image_alt`
-- Built-in ALT-length score badge (0-100) and a sortable Media Library column
+- Built-in ALT-length score badge (0-100) and a sortable Media Library column, so missing or weak alt text is easy to find
+- Works with every image in the Media Library, including WooCommerce product images, and with any theme, page builder or SEO plugin
 - **Pro:** Bulk generation, auto-generate on upload, all languages, all models, custom prompts
 - Language selector (English, Deutsch, Francais, Espanol, Turkce, or custom)
 - Model choice (GPT-4.1 Mini, GPT-4.1, GPT-4o)
@@ -84,6 +90,15 @@ No. It only sets the ALT text and stores a score `_aatb_score` meta (for the bad
 = Does it work with other media/SEO plugins? =
 Yes. ALT text is a core WordPress field, so other plugins and themes will read it normally.
 
+= Does alt text help SEO? =
+Yes. Search engines read alt text to understand what an image shows, which helps the image appear in Google Images and gives the page more relevant context. Good alt text describes the image in plain words; it is not a place to stuff keywords, and the generator does not do that.
+
+= Does it help with accessibility compliance (WCAG, ADA, European Accessibility Act)? =
+It fills the text alternative that WCAG success criterion 1.1.1 asks for on meaningful images, which is one of the most common failures in accessibility audits. It does not make a whole site compliant on its own: other WCAG criteria, such as colour contrast and keyboard access, still apply.
+
+= Can I generate alt text for all my existing images at once? =
+Yes, with Pro. Bulk generation works through your Media Library images in batches, and auto-generate fills in alt text for every new upload. The free trial and BYOK mode generate one image at a time.
+
 == Screenshots ==
 1. Media modal with **Generate with AI**
 2. Attachment edit screen — button + score badge
@@ -91,6 +106,11 @@ Yes. ALT text is a core WordPress field, so other plugins and themes will read i
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.17 =
+* Fix: when the RankPilotAI API answered with a structured error object (for example `{"error":{"message":"..."}}`) instead of a plain string, generating ALT text ended in a server error and the real reason never reached you. The message inside the object is now shown. This extends the 1.0.16 trial fix to the Site Key path.
+* Maintenance: replaced the deprecated `jQuery.trim()` (removed in jQuery 4) in the ALT score badge with the native `String.prototype.trim()`. The score is calculated exactly as before.
+* Compatibility: verified on WordPress 7.1.3 with PHP 8.5. The official Plugin Check reports zero errors, and the Media Library (list and grid), the attachment and post editors and the settings screen load without a single PHP notice or deprecation.
 
 = 1.0.16 =
 * Fix: removed a PHP warning ("Undefined array key") that the plugin raised every time WordPress built the attachment fields, which is on every media modal open. WordPress does not define an `html` key for the alternative text field, and the plugin appended to it without checking. On sites that display PHP notices, the warning could leak into the media modal response.
