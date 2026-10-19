@@ -3,7 +3,7 @@
 Plugin Name: AI Alt Text Builder
 Plugin URI:  https://rankpilotai.com/
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.20
+Version:     1.0.21
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -16,7 +16,7 @@ License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.20' );
+define( 'AATB_VERSION',       '1.0.21' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
@@ -232,6 +232,7 @@ final class AATB_Plugin {
         add_action( 'wp_ajax_aatb_bulk_step', [ $this, 'bulk_step_ajax' ] );
         add_action( 'wp_ajax_aatb_bulk_cancel', [ $this, 'bulk_cancel_ajax' ] );
         add_action( 'wp_ajax_aatb_bulk_start', [ $this, 'bulk_start_ajax' ] );
+        add_action( 'wp_ajax_aatb_bulk_finish', [ $this, 'bulk_finish_ajax' ] );
         add_action( 'wp_ajax_aatb_trial_register', [ $this, 'trial_register_ajax' ] );
         add_action( 'wp_ajax_aatb_save_byok_key', [ $this, 'save_byok_key_ajax' ] );
         add_action( 'wp_ajax_aatb_remove_byok_key', [ $this, 'remove_byok_key_ajax' ] );
@@ -316,6 +317,8 @@ wp_add_inline_style( 'aatb-css', $menu_css );
 				'stop'          => __( 'Stop', 'ai-alt-text-builder' ),
 				'stopping'      => __( 'Stopping…', 'ai-alt-text-builder' ),
 				'proOnly'       => __( 'Bulk generation is a Pro feature.', 'ai-alt-text-builder' ),
+				'selectImages'  => __( 'Select at least one image.', 'ai-alt-text-builder' ),
+				'pluginName'    => __( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
 				'upgrade'       => __( 'Upgrade to Pro', 'ai-alt-text-builder' ),
 			],
 		] );
@@ -766,66 +769,24 @@ $payload = [
 			] );
 		}
 
+		// One image named by the page: the grid and the list send them three at a time and count
+		// for themselves, so the progress moves with every image.
+		$one = absint( wp_unslash( $_POST['id'] ?? 0 ) );
+		if ( $one ) {
+			if ( ! in_array( $one, array_map( 'intval', (array) $job['ids'] ), true ) )
+				wp_send_json_error( [ 'msg' => 'not_in_job' ], 400 );
+			$r = $this->bulk_generate( [ $one ], $job );
+			wp_send_json_success( [ 'id' => $one, 'ok' => $r['done'] > 0, 'saved' => $r['saved'] ] );
+		}
+
+		// Otherwise the next chunk of the job (an aatb_job link, reached when the list's form was
+		// sent without JavaScript).
 		$chunk = (int) apply_filters( 'aatb_bulk_chunk', 6 );
 		$take  = array_splice( $job['ids'], 0, $chunk );
-
-		$urls  = [];
-		$saved = []; // id + alt of every image saved in this step, so the grid can update its views
-		foreach ( $take as $aid ) {
-			$u = wp_get_attachment_url( $aid );
-			if ( $u ) { $urls[$aid] = $u; } else { $job['fail']++; }
-		}
-
-		if ( $urls ) {
-			try {
-				$payload = [
-					'images'     => array_values( $urls ),
-					'language'   => $job['lang'],
-					'lang'       => $job['lang'],
-					'model'      => $job['model'],
-					'pool'       => 3,
-				];
-				$opt   = get_option( AATB_SETTINGS_SLUG, [] );
-$lang  = $job['lang'];
-$base  = aatb_base_prompt( $lang );
-$cust  = trim( (string) ( $opt['custom_prompt'] ?? '' ) );
-
-$prompt = $base;
-if ( $cust !== '' ) {
-    $prompt .= "\n\nCustom Directives (OVERRIDE base rules except the 125-character limit):\n{$cust}\n\n"
-             . "If a directive asks to append a specific suffix/prefix, ensure the returned alt_text includes it "
-             . "exactly; shorten earlier words first to keep ≤125 characters.";
-}
-
-$payload['prompt']        = $prompt;
-$payload['custom_prompt'] = $cust;
-				$res = aatb_call_rankpilot_api(
-					( get_option( AATB_SETTINGS_SLUG, [] )['site_token'] ?? '' ),
-					$payload, '/alt-batch', 'POST'
-				);
-
-				if ( ! empty( $res['results'] ) && is_array( $res['results'] ) ) {
-					$rev = array_flip( $urls );
-					foreach ( $res['results'] as $row ) {
-						$url = $row['image_url'] ?? '';
-						$id  = $rev[ $url ] ?? 0;
-						if ( $id && ! empty( $row['ok'] ) && ! empty( $row['alt_text'] ) ) {
-							$alt = sanitize_text_field( $row['alt_text'] );
-							update_post_meta( $id, '_wp_attachment_image_alt', $alt );
-							update_post_meta( $id, '_aatb_score', aatb_length_score( $alt ) );
-							$saved[] = [ 'id' => (int) $id, 'alt' => $alt ];
-							$job['done']++;
-						} else {
-							$job['fail']++;
-						}
-					}
-				} else {
-					$job['fail'] += count( $urls );
-				}
-			} catch ( \Exception $e ) {
-				$job['fail'] += count( $urls );
-			}
-		}
+		$r     = $this->bulk_generate( $take, $job );
+		$saved = $r['saved'];
+		$job['done'] += $r['done'];
+		$job['fail'] += $r['fail'];
 
 		$remain = count( $job['ids'] );
 		if ( $remain > 0 ) {
@@ -848,6 +809,81 @@ $payload['custom_prompt'] = $cust;
 			'saved'     => $saved,
 			'message'   => $remain ? '' : aatb_bulk_result_text( (int) $job['done'], (int) $job['fail'], false ),
 		] );
+	}
+
+	/**
+	 * Generates and saves alt text for some images of a bulk job in one API call.
+	 * Returns how many were saved and failed, and the id + alt text of each one saved.
+	 */
+	private function bulk_generate( array $ids, array $job ): array {
+		$out  = [ 'done' => 0, 'fail' => 0, 'saved' => [] ];
+		$urls = [];
+		foreach ( $ids as $aid ) {
+			$u = wp_get_attachment_url( $aid );
+			if ( $u ) { $urls[ $aid ] = $u; } else { $out['fail']++; }
+		}
+		if ( ! $urls ) return $out;
+
+		try {
+			$opt  = get_option( AATB_SETTINGS_SLUG, [] );
+			$lang = $job['lang'];
+			$cust = trim( (string) ( $opt['custom_prompt'] ?? '' ) );
+
+			$prompt = aatb_base_prompt( $lang );
+			if ( $cust !== '' ) {
+				$prompt .= "\n\nCustom Directives (OVERRIDE base rules except the 125-character limit):\n{$cust}\n\n"
+				         . "If a directive asks to append a specific suffix/prefix, ensure the returned alt_text includes it "
+				         . "exactly; shorten earlier words first to keep ≤125 characters.";
+			}
+
+			$res = aatb_call_rankpilot_api( ( $opt['site_token'] ?? '' ), [
+				'images'        => array_values( $urls ),
+				'language'      => $lang,
+				'lang'          => $lang,
+				'model'         => $job['model'],
+				'pool'          => 3,
+				'prompt'        => $prompt,
+				'custom_prompt' => $cust,
+			], '/alt-batch', 'POST' );
+
+			if ( ! empty( $res['results'] ) && is_array( $res['results'] ) ) {
+				$rev = array_flip( $urls );
+				foreach ( $res['results'] as $row ) {
+					$url = $row['image_url'] ?? '';
+					$id  = $rev[ $url ] ?? 0;
+					if ( $id && ! empty( $row['ok'] ) && ! empty( $row['alt_text'] ) ) {
+						$alt = sanitize_text_field( $row['alt_text'] );
+						update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+						update_post_meta( $id, '_aatb_score', aatb_length_score( $alt ) );
+						$out['saved'][] = [ 'id' => (int) $id, 'alt' => $alt ];
+						$out['done']++;
+					} else {
+						$out['fail']++;
+					}
+				}
+			} else {
+				$out['fail'] += count( $urls );
+			}
+		} catch ( \Exception $e ) {
+			$out['fail'] += count( $urls );
+		}
+		return $out;
+	}
+
+	/** Grid and list: the job is over. Drop it and return the result line for the counts the page kept. */
+	public function bulk_finish_ajax() {
+		if ( ! current_user_can( 'upload_files' ) )
+			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
+		check_ajax_referer( 'aatb_ajax', 'nonce' );
+
+		$job_id = sanitize_text_field( wp_unslash( $_POST['job'] ?? '' ) );
+		delete_transient( 'aatb_job_' . $job_id );
+		delete_transient( 'aatb_job_cancel_' . $job_id );
+		wp_send_json_success( [ 'message' => aatb_bulk_result_text(
+			absint( wp_unslash( $_POST['done'] ?? 0 ) ),
+			absint( wp_unslash( $_POST['fail'] ?? 0 ) ),
+			(bool) absint( wp_unslash( $_POST['stopped'] ?? 0 ) )
+		) ] );
 	}
 
 	/** Media Library grid: create a bulk job from the selected attachment IDs. */
@@ -888,7 +924,13 @@ $payload['custom_prompt'] = $cust;
 			'total' => count( $ids ),
 		], HOUR_IN_SECONDS );
 
-		wp_send_json_success( [ 'job' => $job_id, 'total' => count( $ids ) ] );
+		wp_send_json_success( [
+			'job'   => $job_id,
+			'ids'   => $ids,
+			'total' => count( $ids ),
+			/* translators: %d: number of images in the bulk job. */
+			'label' => sprintf( _n( 'Generating alt text for %d image…', 'Generating alt text for %d images…', count( $ids ), 'ai-alt-text-builder' ), count( $ids ) ),
+		] );
 	}
 
 	public function bulk_cancel_ajax() {
@@ -985,7 +1027,7 @@ $payload['custom_prompt'] = $cust;
 			}
 			$text = aatb_bulk_result_text( $d, $f, $stopped );
 			printf(
-				'<div class="notice %1$s is-dismissible"><p><strong>%2$s:</strong> %3$s</p></div>',
+				'<div class="notice %1$s is-dismissible aatb-bulk-result"><p><strong>%2$s:</strong> %3$s</p></div>',
 				esc_attr( $class ),
 				esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
 				esc_html( $text )
@@ -998,11 +1040,21 @@ $payload['custom_prompt'] = $cust;
 		if ( get_current_screen()->post_type !== 'attachment' ) return;
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		$sel = isset($_GET['aatb_alt_filter']) ? sanitize_key( wp_unslash( $_GET['aatb_alt_filter'] ) ) : '';
-		echo '<select name="aatb_alt_filter">
-		<option value="">'.esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ).'</option>
-		<option value="with"     '.selected( $sel, 'with', false ).'>'.esc_html__( 'With Alt Text', 'ai-alt-text-builder' ).'</option>
-		<option value="without"  '.selected( $sel, 'without', false ).'>'.esc_html__( 'Without Alt Text', 'ai-alt-text-builder' ).'</option>
-	  </select>';
+		if ( 'without' === $sel ) $sel = 'missing'; // links made before 1.0.21
+		// The states of the Alt Text column.
+		$opts = [
+			''        => __( 'All alt text', 'ai-alt-text-builder' ),
+			'missing' => __( 'Missing alt text', 'ai-alt-text-builder' ),
+			'short'   => __( 'Alt text too short', 'ai-alt-text-builder' ),
+			'good'    => __( 'Good alt text', 'ai-alt-text-builder' ),
+			'long'    => __( 'Alt text too long', 'ai-alt-text-builder' ),
+		];
+		echo '<label for="aatb-alt-filter" class="screen-reader-text">' . esc_html__( 'Filter by alt text', 'ai-alt-text-builder' ) . '</label>'
+		   . '<select name="aatb_alt_filter" id="aatb-alt-filter">';
+		foreach ( $opts as $value => $label ) {
+			printf( '<option value="%s"%s>%s</option>', esc_attr( $value ), selected( $sel, $value, false ), esc_html( $label ) );
+		}
+		echo '</select>';
 	}
 	public function filter_query( $clauses, $query ) {
 		global $wpdb;
@@ -1022,12 +1074,21 @@ $payload['custom_prompt'] = $cust;
 			$clauses['groupby'] = "{$wpdb->posts}.ID";
 		}
 
-		if ( $f === 'with' ) {
-			$clauses['where'] .=" AND EXISTS(SELECT 1 FROM {$wpdb->postmeta}
-				WHERE post_id={$wpdb->posts}.ID AND meta_key='_wp_attachment_image_alt' AND meta_value!='')";
-		} elseif ( $f === 'without' ) {
-			$clauses['where'] .=" AND NOT EXISTS(SELECT 1 FROM {$wpdb->postmeta}
-				WHERE post_id={$wpdb->posts}.ID AND meta_key='_wp_attachment_image_alt' AND meta_value!='')";
+		// Same limits as the Alt Text column (aatb_alt_quality), and images only: a PDF or a video
+		// has no alt text and used to be listed as "without". "with"/"without": links before 1.0.21.
+		if ( ! is_admin() || ! $query->is_main_query() ) return $clauses;
+		$len  = "(SELECT CHAR_LENGTH(TRIM(aatb_m.meta_value)) FROM {$wpdb->postmeta} AS aatb_m"
+		      . " WHERE aatb_m.post_id = {$wpdb->posts}.ID AND aatb_m.meta_key = '_wp_attachment_image_alt' LIMIT 1)";
+		$cond = [
+			'missing' => "COALESCE({$len}, 0) = 0",
+			'without' => "COALESCE({$len}, 0) = 0",
+			'short'   => "{$len} BETWEEN 1 AND 9",
+			'good'    => "{$len} BETWEEN 10 AND 125",
+			'long'    => "{$len} > 125",
+			'with'    => "{$len} > 0",
+		][ $f ] ?? '';
+		if ( $cond ) {
+			$clauses['where'] .= " AND {$wpdb->posts}.post_mime_type LIKE 'image/%' AND {$cond}";
 		}
 		return $clauses;
 	}

@@ -96,14 +96,19 @@
 
 		function finish( s, err ) {
 			state.running = false;
-			button.sync();
 			if ( err ) {
+				button.sync();
 				say( err, 'is-err' );
 				return;
 			}
+			// What stays selected is what still needs alt text: saved images drop out, failed and
+			// unprocessed ones stay, so the button offers them again and cannot pay twice for the rest.
+			var sel = controller.state().get( 'selection' );
+			if ( sel && s.savedIds.length ) sel.remove( s.savedIds.map( function ( id ) { return sel.get( id ); } ).filter( Boolean ) );
+			button.sync();
 			// The server writes the result line, in the same words as the list view's notice.
-			var done = Number( s.done || 0 ), ok = done > 0 && ! Number( s.fail || 0 ) && ! s.cancelled;
-			say( ( ok ? '✓ ' : '' ) + ( s.message || '' ), ok ? 'is-ok' : ( done || s.cancelled ? '' : 'is-err' ) );
+			var ok = s.done > 0 && ! s.fail && ! s.stopped;
+			say( ( ok ? '✓ ' : '' ) + ( s.message || s.done + ' / ' + ( s.done + s.fail ) ), ok ? 'is-ok' : ( s.done || s.stopped ? '' : 'is-err' ) );
 		}
 
 		/* Each alt text the server saved goes into its attachment model. Bulk select keeps a
@@ -117,29 +122,12 @@
 			return ( r && r.data && r.data.msg ) || t( 'requestFailed', 'Request failed. Please try again.' );
 		}
 
-		function step() {
-			$.post( A.url, { action: 'aatb_bulk_step', nonce: A.nonce, job: state.job }, null, 'json' )
-				.done( function ( r ) {
-					if ( ! r || ! r.success ) { finish( null, errText( r ) ); return; }
-					var s = r.data;
-					( s.saved || [] ).forEach( function ( it ) { applyAlt( it.id, it.alt ); } );
-					progress( Number( s.processed || 0 ), Number( s.total || state.ids.length ) );
-					if ( s.cancelled || ! Number( s.remaining || 0 ) ) finish( s );
-					else step();
-				} )
-				.fail( function () { setTimeout( step, 1200 ); } );
-		}
-
+		/* No new image is sent after Stop; the ones already on their way finish. Pressed before the
+		   job exists (token check still running), it stops the job before its first image. */
 		function stop() {
 			if ( ! state.running || state.stopping ) return;
 			state.stopping = true;
 			$( this ).prop( 'disabled', true ).text( t( 'stopping', 'Stopping…' ) );
-			// Before the job exists (token check still running) start() cancels it as soon as it does.
-			if ( state.job ) cancel();
-		}
-
-		function cancel() {
-			return $.post( A.url, { action: 'aatb_bulk_cancel', nonce: A.nonce, job: state.job }, null, 'json' );
 		}
 
 		function start() {
@@ -162,8 +150,16 @@
 						return;
 					}
 					state.job = r.data.job;
-					if ( state.stopping ) cancel().always( step );
-					else step();
+					var ids = r.data.ids || state.ids, total = ids.length;
+					progress( 0, total );
+					window.AATB_UI.runBulk( {
+						job: state.job,
+						ids: ids,
+						item: function ( it ) { applyAlt( it.id, it.alt ); },
+						progress: function ( n ) { progress( n, total ); },
+						stopping: function () { return state.stopping; },
+						end: finish
+					} );
 				} )
 				.fail( function () { finish( null, t( 'requestFailed', 'Request failed. Please try again.' ) ); } );
 		}

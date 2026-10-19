@@ -42,7 +42,77 @@ window.AATB_UI = ( function ( $ ) {
 		);
 	}
 
-	return { t: t, quality: quality, renderQuality: renderQuality, control: control };
+	/* WordPress 7 pads fields by 8px but kept the alt text box at its old height, so the last
+	   line of a typical alt text was cut off. Size the box to its text instead. */
+	function fit( el ) {
+		if ( ! el || ! el.offsetParent ) return; // hidden or not on the page yet
+		el.style.height = 'auto';
+		el.style.height = ( el.scrollHeight + el.offsetHeight - el.clientHeight ) + 'px';
+	}
+
+	/* The list view's "Alt Text" column label for one image. */
+	function listCell( id, alt ) {
+		var $cell = $( 'tr#post-' + id + ' td.column-aatb_score' );
+		if ( ! $cell.length ) return;
+		var $q = $cell.find( '.aatb-quality' );
+		if ( ! $q.length ) {
+			$q = $( '<span class="aatb-quality"><span class="aatb-dot" aria-hidden="true"></span><span class="aatb-q-label"></span></span>' );
+			$cell.empty().append( $q );
+		}
+		renderQuality( $q, alt, false );
+	}
+
+	/* A bulk job from the grid or the list: one request per image, three at a time, so the count
+	   moves with every image ("1 / 3", "2 / 3"); the server used to do six at once and the count
+	   jumped from 0 to the end. o: job, ids, item( saved ), progress( n ), stopping(), end( s ),
+	   where s holds done, fail, stopped, savedIds and the server's result line (message). */
+	function runBulk( o ) {
+		var queue = o.ids.slice(), busy = 0, ended = false, tries = {};
+		var s = { done: 0, fail: 0, stopped: false, savedIds: [], message: '' };
+
+		function counted( id, ok, saved ) {
+			if ( ok ) {
+				s.done++;
+				s.savedIds.push( Number( id ) );
+				( saved || [] ).forEach( function ( it ) { o.item( it ); } );
+			} else {
+				s.fail++;
+			}
+			o.progress( s.done + s.fail );
+		}
+		function one( id ) {
+			busy++;
+			$.post( A.url, { action: 'aatb_bulk_step', nonce: A.nonce, job: o.job, id: id }, null, 'json' )
+				.done( function ( r ) {
+					var d = r && r.success && r.data;
+					counted( id, !! ( d && d.ok ), d && d.saved );
+					busy--;
+					next();
+				} )
+				.fail( function () {
+					// A network or server hiccup: try that image again a little later, twice at most.
+					tries[ id ] = ( tries[ id ] || 0 ) + 1;
+					setTimeout( function () {
+						if ( tries[ id ] < 3 ) queue.unshift( id );
+						else counted( id, false );
+						busy--;
+						next();
+					}, 1200 );
+				} );
+		}
+		function next() {
+			while ( busy < 3 && queue.length && ! o.stopping() ) one( queue.shift() );
+			if ( busy || ended || ( queue.length && ! o.stopping() ) ) return;
+			ended = true;
+			s.stopped = queue.length > 0;
+			$.post( A.url, { action: 'aatb_bulk_finish', nonce: A.nonce, job: o.job, done: s.done, fail: s.fail, stopped: s.stopped ? 1 : 0 }, null, 'json' )
+				.done( function ( r ) { s.message = ( r && r.success && r.data && r.data.message ) || ''; } )
+				.always( function () { o.end( s ); } );
+		}
+		next();
+	}
+
+	return { t: t, quality: quality, renderQuality: renderQuality, control: control, fit: fit, listCell: listCell, runBulk: runBulk };
 } )( jQuery );
 
 jQuery( function ( $ ) {
@@ -63,17 +133,6 @@ jQuery( function ( $ ) {
 			var m = wp.media.attachment( id );
 			if ( m ) m.set( 'alt', alt, { silent: true } );
 		}
-	}
-
-	function updateListCell( id, alt ) {
-		var $cell = $( 'tr#post-' + id + ' td.column-aatb_score' );
-		if ( ! $cell.length ) return;
-		var $q = $cell.find( '.aatb-quality' );
-		if ( ! $q.length ) {
-			$q = $( '<span class="aatb-quality"><span class="aatb-dot" aria-hidden="true"></span><span class="aatb-q-label"></span></span>' );
-			$cell.empty().append( $q );
-		}
-		UI.renderQuality( $q, alt, false );
 	}
 
 	/*──────────────── Single "Generate" / "Regenerate" button ────────────────*/
@@ -101,7 +160,7 @@ jQuery( function ( $ ) {
 		$q.hide();
 
 		function fail( msg ) {
-			$fields.val( old );
+			$fields.val( old ).each( function () { UI.fit( this ); } );
 			updateModel( id, old );
 			$label.text( old ? t( 'regenerate', 'Regenerate' ) : t( 'generate', 'Generate alt text' ) );
 			$stat.addClass( 'is-err' ).text( msg );
@@ -116,9 +175,9 @@ jQuery( function ( $ ) {
 					return;
 				}
 				var alt = r.data.alt || '';
-				$fields.val( alt );
+				$fields.val( alt ).each( function () { UI.fit( this ); } );
 				updateModel( id, alt );
-				updateListCell( id, alt );
+				UI.listCell( id, alt );
 				$label.text( t( 'regenerate', 'Regenerate' ) );
 				var msg = '✓ ' + t( 'saved', 'Saved' );
 				if ( r.data.remaining !== undefined ) {
@@ -145,6 +204,7 @@ jQuery( function ( $ ) {
 	/* Live character count and label while typing. */
 	$( document ).on( 'input', '#attachment_alt, [data-setting="alt"] textarea', function () {
 		var $f = $( this ), $ctl;
+		UI.fit( this );
 		if ( this.id === 'attachment_alt' ) {
 			$ctl = $( '.aatb-ctl[data-id="' + Number( $( '#post_ID' ).val() || 0 ) + '"]' );
 		} else {
@@ -174,6 +234,7 @@ jQuery( function ( $ ) {
 			var $f = this.$( '[data-setting="alt"] textarea, [data-setting="alt"] input' );
 			if ( ! $f.length || $f.val() === alt ) return;
 			$f.val( alt );
+			UI.fit( $f[0] );
 			var $ctl = this.$( '.aatb-ctl' );
 			if ( ! $ctl.length || $ctl.hasClass( 'is-busy' ) ) return;
 			UI.renderQuality( $ctl.find( '.aatb-quality' ), alt );
@@ -188,6 +249,9 @@ jQuery( function ( $ ) {
 		var $desc = this.$( '[data-setting="alt"]' ).next( '.description' );
 		if ( ! $desc.length || this.$( '.aatb-ctl' ).length ) return this;
 		UI.control( id, m.get( 'alt' ) || '' ).addClass( 'aatb-ctl-modal' ).insertAfter( $desc );
+		// The view is put on the page right after render; size the box once it is there.
+		var ta = this.$( '[data-setting="alt"] textarea' )[0];
+		setTimeout( function () { UI.fit( ta ); }, 0 );
 		return this;
 	};
 } );
@@ -200,6 +264,7 @@ jQuery( function ( $ ) {
 	if ( ! id || ! $alt.length || $( '.aatb-ctl[data-id="' + id + '"]' ).length ) return;
 
 	window.AATB_UI.control( id, $alt.val() ).insertAfter( $alt );
+	window.AATB_UI.fit( $alt[0] );
 } );
 
 /*──────────────── Bulk result: highlight model selector if tokens were insufficient ───────────────*/
@@ -228,56 +293,151 @@ jQuery(function($){
   sel.on('change', toggle);
   toggle();
 });
-// Bulk job runner for aatb_job param (was inline in admin_notices)
-jQuery(function($){
-  function getParam(name){
-    try{ return new URL(location.href).searchParams.get(name); }
-    catch(_){ return null; }
-  }
-  var job = getParam('aatb_job');
-  if(!job) return;
+/*──────────────── List view: Bulk actions → "Generate with AI Alt Text Builder" ───────────────*/
+/* Apply starts the job on the spot, like the grid's button: the notice and its progress bar show
+   at once, each row's Alt Text label changes as its text arrives, and one result line closes it.
+   The form used to post and reload the page twice, so on a long list it was not clear whether
+   anything had started. A job reached through an aatb_job link (the form sent without this
+   script) runs the same way and reloads with the result, as before. */
+jQuery( function ( $ ) {
+	var A = window.AATB_Ajax || {}, UI = window.AATB_UI, t = UI.t;
+	var failed = t( 'requestFailed', 'Request failed. Please try again.' );
 
-  var nonce = (typeof AATB_Ajax !== 'undefined' && AATB_Ajax.nonce) ? AATB_Ajax.nonce : '';
-  var stopping = false;
+	function param( name ) {
+		try { return new URL( location.href ).searchParams.get( name ); } catch ( _ ) { return null; }
+	}
 
-  function render(s){
-    var proc = Number(s.processed||0), tot = Number(s.total||$('#aatb-bulk-p').data('total')||0);
-    $('#aatb-bulk-p').text(proc + ' / ' + tot);
-    $('.aatb-bulk-notice .aatb-pbar i').css('width', (tot ? Math.round(100*proc/tot) : 0) + '%');
-  }
+	function place( $el ) {
+		var $h = $( '.wp-header-end' ).first();
+		return $h.length ? $el.insertAfter( $h ) : $el.prependTo( '.wrap' );
+	}
 
-  function finish(s){
-    var u = new URL(location.href);
-    u.searchParams.delete('aatb_job');
-    if(s){
-      u.searchParams.set('aatb_done', s.done||0); u.searchParams.set('aatb_fail', s.fail||0);
-      if(s.cancelled){ u.searchParams.set('aatb_stopped', 1); }
-    }
-    location.href = u.toString();
-  }
+	/* Same markup as the notice bulk_notice() prints for an aatb_job link. */
+	function progressNotice( label, total ) {
+		var $n = $( '<div class="notice notice-info aatb-bulk-notice"><p></p></div>' );
+		$n.find( 'p' ).append(
+			$( '<span class="aatb-spin" aria-hidden="true"></span>' ),
+			$( '<strong></strong>' ).text( label ),
+			$( '<span class="aatb-pbar" aria-hidden="true"><i style="width:0"></i></span>' ),
+			$( '<span id="aatb-bulk-p" role="status" aria-live="polite"></span>' ).text( '0 / ' + total ),
+			$( '<button type="button" class="button-link" id="aatb-bulk-cancel"></button>' ).text( t( 'stop', 'Stop' ) )
+		);
+		return place( $n );
+	}
 
-  function step(){
-    $.post(ajaxurl,{action:'aatb_bulk_step',job:job,nonce:nonce},function(r){
-      if(!r || !r.success){
-        $('.aatb-bulk-notice').removeClass('notice-info').addClass('notice-error').find('.aatb-spin, .aatb-pbar, #aatb-bulk-cancel').remove();
-        $('#aatb-bulk-p').text((r && r.data && r.data.msg) || ((window.AATB_Ajax && AATB_Ajax.i18n && AATB_Ajax.i18n.requestFailed) || 'Request failed. Please try again.'));
-        return;
-      }
-      var s=r.data; render(s);
-      if(s.cancelled || (s.remaining||0)===0){ finish(s); }
-      else { step(); }
-    },'json').fail(function(){ setTimeout(step, 1200); });
-  }
+	function resultNotice( cls, text, $link ) {
+		var $p = $( '<p></p>' ).append( $( '<strong></strong>' ).text( t( 'pluginName', 'AI Alt Text Builder' ) + ':' ), ' ', document.createTextNode( text ) );
+		if ( $link ) $p.append( ' ', $link );
+		place( $( '<div class="notice is-dismissible aatb-bulk-result"></div>' ).addClass( cls ).append( $p ) );
+		$( document ).trigger( 'wp-updates-notice-added' ); // WordPress adds the dismiss button
+	}
 
-  // The step loop keeps running and ends on the server's "cancelled" answer;
-  // calling step() here again used to stop the loop, so Cancel hung forever.
-  $(document).on('click', '#aatb-bulk-cancel', function(){
-    if(stopping) return; stopping = true;
-    $(this).prop('disabled', true);
-    var T = (window.AATB_Ajax && AATB_Ajax.i18n) || {};
-    $(this).text(T.stopping || 'Stopping…');
-    $.post(ajaxurl,{action:'aatb_bulk_cancel',job:job,nonce:nonce},null,'json');
-  });
+	/* Steps through a job chunk by chunk (aatb_job link). */
+	function run( job, total, $n, done ) {
+		var stopping = false;
+		function cancel() {
+			return $.post( A.url, { action: 'aatb_bulk_cancel', nonce: A.nonce, job: job }, null, 'json' );
+		}
+		$n.off( 'click.aatb' ).on( 'click.aatb', '#aatb-bulk-cancel', function () {
+			if ( stopping ) return;
+			stopping = true;
+			$( this ).prop( 'disabled', true ).text( t( 'stopping', 'Stopping…' ) );
+			cancel();
+		} );
+		function step() {
+			$.post( A.url, { action: 'aatb_bulk_step', nonce: A.nonce, job: job }, null, 'json' )
+				.done( function ( r ) {
+					if ( ! r || ! r.success ) { done( null, ( r && r.data && r.data.msg ) || failed ); return; }
+					var s = r.data, proc = Number( s.processed || 0 ), tot = Number( s.total || total || 0 );
+					( s.saved || [] ).forEach( function ( it ) { UI.listCell( it.id, it.alt ); } );
+					$n.find( '#aatb-bulk-p' ).text( proc + ' / ' + tot );
+					$n.find( '.aatb-pbar i' ).css( 'width', ( tot ? Math.round( 100 * proc / tot ) : 0 ) + '%' );
+					if ( s.cancelled || ! Number( s.remaining || 0 ) ) done( s );
+					else step();
+				} )
+				.fail( function () { setTimeout( step, 1200 ); } );
+		}
+		step();
+	}
 
-  step();
-});
+	/* Reached through an aatb_job link: run, then reload with the result as before. */
+	var linked = param( 'aatb_job' ), $ln = $( '.aatb-bulk-notice' ).first();
+	if ( linked && $ln.length ) {
+		run( linked, Number( $ln.find( '#aatb-bulk-p' ).data( 'total' ) || 0 ), $ln, function ( s, err ) {
+			if ( err ) {
+				$ln.removeClass( 'notice-info' ).addClass( 'notice-error' ).find( '.aatb-spin, .aatb-pbar, #aatb-bulk-cancel' ).remove();
+				$ln.find( '#aatb-bulk-p' ).text( err );
+				return;
+			}
+			var u = new URL( location.href );
+			u.searchParams.delete( 'aatb_job' );
+			u.searchParams.set( 'aatb_done', s.done || 0 );
+			u.searchParams.set( 'aatb_fail', s.fail || 0 );
+			if ( s.cancelled ) u.searchParams.set( 'aatb_stopped', 1 );
+			location.href = u.toString();
+		} );
+	}
+
+	var $form = $( '#posts-filter' ), busy = false;
+	if ( ! $( 'body' ).hasClass( 'upload-php' ) || ! $form.length ) return;
+
+	$form.on( 'click', '#doaction, #doaction2', function ( e ) {
+		var $sel = $( this.id === 'doaction2' ? '#bulk-action-selector-bottom' : '#bulk-action-selector-top' );
+		if ( $sel.val() !== 'aatb_bulk_generate' ) return;
+		e.preventDefault();
+		if ( busy ) return;
+
+		var $boxes = $form.find( 'input[name="media[]"]:checked' );
+		var ids = $boxes.map( function () { return this.value; } ).get();
+		$( '.aatb-bulk-notice, .aatb-bulk-result' ).remove();
+		if ( ! ids.length ) {
+			resultNotice( 'notice-warning', t( 'selectImages', 'Select at least one image.' ) );
+			return;
+		}
+
+		busy = true;
+		var stopping = false;
+		var $n = progressNotice( t( 'generatingAlt', 'Generating alt text…' ), ids.length );
+		$n.on( 'click', '#aatb-bulk-cancel', function () {
+			if ( stopping ) return;
+			stopping = true;
+			$( this ).prop( 'disabled', true ).text( t( 'stopping', 'Stopping…' ) );
+		} );
+		function end( cls, text, $link ) {
+			busy = false;
+			$n.remove();
+			resultNotice( cls, text, $link );
+		}
+
+		$.post( A.url, { action: 'aatb_bulk_start', nonce: A.nonce, ids: ids }, null, 'json' )
+			.done( function ( r ) {
+				if ( ! r || ! r.success ) {
+					var d = ( r && r.data ) || {}, pro = d.code === 'proonly';
+					end( pro ? 'notice-warning' : 'notice-error', d.msg || failed,
+						pro ? $( '<a target="_blank" rel="noopener"></a>' ).attr( 'href', A.pricing ).text( t( 'upgrade', 'Upgrade to Pro' ) ) : null );
+					return;
+				}
+				var jobIds = r.data.ids || ids, total = jobIds.length;
+				$n.find( 'strong' ).text( r.data.label );
+				$n.find( '#aatb-bulk-p' ).text( '0 / ' + total );
+				UI.runBulk( {
+					job: r.data.job,
+					ids: jobIds,
+					item: function ( it ) { UI.listCell( it.id, it.alt ); },
+					progress: function ( n ) {
+						$n.find( '#aatb-bulk-p' ).text( n + ' / ' + total );
+						$n.find( '.aatb-pbar i' ).css( 'width', Math.round( 100 * n / total ) + '%' );
+					},
+					stopping: function () { return stopping; },
+					end: function ( s ) {
+						// Saved rows are unticked; failed and unprocessed ones stay ticked for another
+						// try, so Apply again cannot pay twice for the rest.
+						s.savedIds.forEach( function ( id ) { $form.find( '#cb-select-' + id ).prop( 'checked', false ); } );
+						$( '#cb-select-all-1, #cb-select-all-2' ).prop( 'checked', false );
+						end( s.done && ! s.fail ? 'notice-success' : ( s.done ? 'notice-warning' : ( s.stopped ? 'notice-info' : 'notice-error' ) ), s.message || s.done + ' / ' + total );
+					}
+				} );
+			} )
+			.fail( function () { end( 'notice-error', failed ); } );
+	} );
+} );
