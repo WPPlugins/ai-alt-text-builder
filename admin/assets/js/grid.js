@@ -46,8 +46,10 @@
 			toggleMode: function () {
 				var on = this.controller.isModeActive( 'select' );
 				this.$el.toggleClass( 'hidden', ! on );
-				// WordPress hides every non-button toolbar item in select mode; show our status line again.
-				status.$el.toggle( on );
+				// WordPress hides and shows every non-button toolbar item with jQuery, which leaves an
+				// inline display:block on our status line and breaks its vertical centring. Clear that
+				// and show/hide with a class instead.
+				status.$el.css( 'display', '' ).toggleClass( 'aatb-off', ! on );
 				if ( ! on && ! state.running ) status.$el.empty();
 			},
 			render: function () {
@@ -69,7 +71,7 @@
 
 		this.toolbar.set( 'aatbGenerate', button.render() );
 		this.toolbar.set( 'aatbStatus', status );
-		status.$el.hide();
+		status.$el.addClass( 'aatb-off' );
 
 		function say( text, cls ) {
 			status.$el.removeClass( 'is-ok is-err' ).addClass( cls || '' ).empty().append( document.createTextNode( text ) );

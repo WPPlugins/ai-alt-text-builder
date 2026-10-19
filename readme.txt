@@ -4,7 +4,7 @@ Tags: alt text, alt text generator, image seo, accessibility, ai
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.18
+Stable tag: 1.0.19
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,9 @@ Yes, with Pro. Bulk generation works through your Media Library images in batche
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.19 =
+* Fix: in the Media Library grid, the result line next to "Generate alt text (N)" (for example "2 alt texts saved, 0 failed") now lines up vertically with the toolbar buttons.
 
 = 1.0.18 =
 * New: the Generate button now also appears in the "Attachment details" window, which opens when you click an image in the Media Library grid or pick one in the editor's media window. Before, it was only on the separate attachment edit screen.

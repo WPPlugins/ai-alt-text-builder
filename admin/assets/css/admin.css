@@ -103,11 +103,13 @@
   gap: 8px;
   margin: 0 10px 0 2px;
   min-height: 32px;
+  line-height: 1.4;
   color: #646970;
   font-size: 13px;
   vertical-align: middle;
 }
-.media-toolbar .aatb-grid-status:empty { display: none !important; }
+.media-toolbar .aatb-grid-status:empty,
+.media-toolbar .aatb-grid-status.aatb-off { display: none !important; }
 .media-toolbar .aatb-grid-status.is-ok { color: #00a32a; }
 .media-toolbar .aatb-grid-status.is-err { color: #d63638; }
 .aatb-pbar {
