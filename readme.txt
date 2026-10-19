@@ -4,7 +4,7 @@ Tags: alt text, alt text generator, image seo, accessibility, ai
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.19
+Stable tag: 1.0.20
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,12 @@ Yes, with Pro. Bulk generation works through your Media Library images in batche
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.20 =
+* Fix: in the Media Library grid, bulk generation could lose the new alt text of the last image you selected: when you left Bulk select, WordPress saved that image's old, empty field back over it. Every generated alt text now stays.
+* Fix: Stop now stops bulk generation, in the list view and in the grid. Before, a Stop pressed while images were being processed (or, in the grid, right after clicking Generate) was lost and the job ran to the end, using tokens for every selected image. Now only the images already in progress are finished.
+* Fix: moving to another image while one image's alt text was being generated, followed by a failed generation, removed that image's previous alt text. It now stays.
+* Improved: the bulk result line is the same in the grid and the list view, with the right singular or plural ("1 alt text saved.").
 
 = 1.0.19 =
 * Fix: in the Media Library grid, the result line next to "Generate alt text (N)" (for example "2 alt texts saved, 0 failed") now lines up vertically with the toolbar buttons.

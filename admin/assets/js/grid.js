@@ -16,7 +16,7 @@
 		// Only the Media Library grid (Manage frame), not the media modals in editors.
 		if ( ! controller.isModeActive || ! controller.isModeActive( 'grid' ) ) return;
 
-		var state = { running: false, job: null, ids: [] };
+		var state = { running: false, stopping: false, job: null, ids: [] };
 
 		var status = new wp.media.View( {
 			tagName: 'span',
@@ -88,7 +88,9 @@
 				$( '<span class="aatb-spin" aria-hidden="true"/>' ),
 				$( '<span class="aatb-pbar" aria-hidden="true"/>' ).append( $( '<i/>' ).css( 'width', pct + '%' ) ),
 				document.createTextNode( ' ' + t( 'bulkProgress', '%1$d / %2$d' ).replace( '%1$d', done ).replace( '%2$d', total ) + ' ' ),
-				$( '<button type="button" class="button-link aatb-grid-stop"/>' ).text( t( 'stop', 'Stop' ) ).on( 'click', stop )
+				$( '<button type="button" class="button-link aatb-grid-stop"/>' )
+					.text( state.stopping ? t( 'stopping', 'Stopping…' ) : t( 'stop', 'Stop' ) )
+					.prop( 'disabled', state.stopping ).on( 'click', stop )
 			);
 		}
 
@@ -97,13 +99,18 @@
 			button.sync();
 			if ( err ) {
 				say( err, 'is-err' );
-			} else {
-				say( '✓ ' + t( 'bulkDone', '%1$d alt texts saved, %2$d failed' )
-					.replace( '%1$d', Number( s.done || 0 ) ).replace( '%2$d', Number( s.fail || 0 ) ), 'is-ok' );
-				// Pull fresh attachment data so the details view shows the new alt text.
-				var lib = controller.state().get( 'library' );
-				if ( lib && lib._requery ) lib._requery( true );
+				return;
 			}
+			// The server writes the result line, in the same words as the list view's notice.
+			var done = Number( s.done || 0 ), ok = done > 0 && ! Number( s.fail || 0 ) && ! s.cancelled;
+			say( ( ok ? '✓ ' : '' ) + ( s.message || '' ), ok ? 'is-ok' : ( done || s.cancelled ? '' : 'is-err' ) );
+		}
+
+		/* Each alt text the server saved goes into its attachment model. Bulk select keeps a
+		   hidden "Attachment details" view for the last image clicked; it follows the model
+		   (admin.js) instead of saving its old, empty text back when the selection is cleared. */
+		function applyAlt( id, alt ) {
+			wp.media.attachment( id ).set( 'alt', alt );
 		}
 
 		function errText( r ) {
@@ -115,6 +122,7 @@
 				.done( function ( r ) {
 					if ( ! r || ! r.success ) { finish( null, errText( r ) ); return; }
 					var s = r.data;
+					( s.saved || [] ).forEach( function ( it ) { applyAlt( it.id, it.alt ); } );
 					progress( Number( s.processed || 0 ), Number( s.total || state.ids.length ) );
 					if ( s.cancelled || ! Number( s.remaining || 0 ) ) finish( s );
 					else step();
@@ -123,9 +131,15 @@
 		}
 
 		function stop() {
-			if ( ! state.running || ! state.job ) return;
+			if ( ! state.running || state.stopping ) return;
+			state.stopping = true;
 			$( this ).prop( 'disabled', true ).text( t( 'stopping', 'Stopping…' ) );
-			$.post( A.url, { action: 'aatb_bulk_cancel', nonce: A.nonce, job: state.job }, null, 'json' );
+			// Before the job exists (token check still running) start() cancels it as soon as it does.
+			if ( state.job ) cancel();
+		}
+
+		function cancel() {
+			return $.post( A.url, { action: 'aatb_bulk_cancel', nonce: A.nonce, job: state.job }, null, 'json' );
 		}
 
 		function start() {
@@ -136,6 +150,8 @@
 			if ( A.mode !== 'pro' ) { proOnly(); return; }
 
 			state.running = true;
+			state.stopping = false;
+			state.job = null;
 			button.sync();
 			progress( 0, state.ids.length );
 			$.post( A.url, { action: 'aatb_bulk_start', nonce: A.nonce, ids: state.ids }, null, 'json' )
@@ -146,7 +162,8 @@
 						return;
 					}
 					state.job = r.data.job;
-					step();
+					if ( state.stopping ) cancel().always( step );
+					else step();
 				} )
 				.fail( function () { finish( null, t( 'requestFailed', 'Request failed. Please try again.' ) ); } );
 		}

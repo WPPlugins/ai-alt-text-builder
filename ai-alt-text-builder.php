@@ -3,7 +3,7 @@
 Plugin Name: AI Alt Text Builder
 Plugin URI:  https://rankpilotai.com/
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.19
+Version:     1.0.20
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -16,7 +16,7 @@ License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.19' );
+define( 'AATB_VERSION',       '1.0.20' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
@@ -99,6 +99,26 @@ function aatb_control_html( int $id, string $alt ): string {
 		. '<span class="aatb-status" id="' . esc_attr( $sid ) . '" role="status" aria-live="polite"></span>'
 		. aatb_quality_html( $alt, true, 'aatb-quality-' . $id )
 		. '</div>';
+}
+
+/** Result line of a finished bulk job: the list notice and the grid status show the same words. */
+function aatb_bulk_result_text( int $done, int $fail, bool $stopped ): string {
+	if ( $done > 0 && 0 === $fail ) {
+		/* translators: %d: number of images that received alt text. */
+		$text = sprintf( _n( '%d alt text saved.', '%d alt texts saved.', $done, 'ai-alt-text-builder' ), $done );
+	} elseif ( $done > 0 ) {
+		/* translators: 1: images that received alt text, 2: images that failed. */
+		$text = sprintf( _n( '%1$d alt text saved, %2$d failed.', '%1$d alt texts saved, %2$d failed.', $done, 'ai-alt-text-builder' ), $done, $fail );
+	} elseif ( $stopped ) {
+		$text = __( 'Bulk generation stopped. No alt text was changed.', 'ai-alt-text-builder' );
+	} else {
+		/* translators: %d: number of images that could not be processed. */
+		$text = sprintf( _n( 'Alt text could not be generated for %d image.', 'Alt text could not be generated for %d images.', $fail, 'ai-alt-text-builder' ), $fail );
+	}
+	if ( $stopped && $done > 0 ) {
+		$text .= ' ' . __( 'Stopped before the end of the selection.', 'ai-alt-text-builder' );
+	}
+	return $text;
 }
 
 // === Model cost & remaining helpers (Token Guard) ===
@@ -293,8 +313,6 @@ wp_add_inline_style( 'aatb-css', $menu_css );
 				'bulkLabel'     => __( 'Generate alt text (%d)', 'ai-alt-text-builder' ),
 				/* translators: 1: images processed so far, 2: images selected. */
 				'bulkProgress'  => __( '%1$d / %2$d', 'ai-alt-text-builder' ),
-				/* translators: 1: images that received alt text, 2: images that failed. */
-				'bulkDone'      => __( '%1$d alt texts saved, %2$d failed', 'ai-alt-text-builder' ),
 				'stop'          => __( 'Stop', 'ai-alt-text-builder' ),
 				'stopping'      => __( 'Stopping…', 'ai-alt-text-builder' ),
 				'proOnly'       => __( 'Bulk generation is a Pro feature.', 'ai-alt-text-builder' ),
@@ -733,8 +751,9 @@ $payload = [
 		if ( ! $job || empty( $job['ids'] ) )
 			wp_send_json_error( [ 'msg' => 'no_job' ], 404 );
 
-		if ( ! empty( $job['cancel'] ) ) {
+		if ( get_transient( 'aatb_job_cancel_' . $job_id ) ) {
 			delete_transient( 'aatb_job_' . $job_id );
+			delete_transient( 'aatb_job_cancel_' . $job_id );
 			wp_send_json_success( [
 				'job'       => $job_id,
 				'done'      => (int) $job['done'],
@@ -743,13 +762,15 @@ $payload = [
 				'processed' => (int) ($job['done'] + $job['fail']),
 				'total'     => (int) ($job['total'] ?? ($job['done'] + $job['fail'])),
 				'cancelled' => 1,
+				'message'   => aatb_bulk_result_text( (int) $job['done'], (int) $job['fail'], true ),
 			] );
 		}
 
 		$chunk = (int) apply_filters( 'aatb_bulk_chunk', 6 );
 		$take  = array_splice( $job['ids'], 0, $chunk );
 
-		$urls = [];
+		$urls  = [];
+		$saved = []; // id + alt of every image saved in this step, so the grid can update its views
 		foreach ( $take as $aid ) {
 			$u = wp_get_attachment_url( $aid );
 			if ( $u ) { $urls[$aid] = $u; } else { $job['fail']++; }
@@ -792,6 +813,7 @@ $payload['custom_prompt'] = $cust;
 							$alt = sanitize_text_field( $row['alt_text'] );
 							update_post_meta( $id, '_wp_attachment_image_alt', $alt );
 							update_post_meta( $id, '_aatb_score', aatb_length_score( $alt ) );
+							$saved[] = [ 'id' => (int) $id, 'alt' => $alt ];
 							$job['done']++;
 						} else {
 							$job['fail']++;
@@ -810,9 +832,9 @@ $payload['custom_prompt'] = $cust;
 			set_transient( 'aatb_job_' . $job_id, $job, HOUR_IN_SECONDS );
 		} else {
 			delete_transient( 'aatb_job_' . $job_id );
+			delete_transient( 'aatb_job_cancel_' . $job_id );
 		}
 
-		$remain    = count( $job['ids'] );
 		$total     = (int) ($job['total'] ?? ($remain + $job['done'] + $job['fail']));
 		$processed = (int) ($job['done'] + $job['fail']);
 
@@ -823,6 +845,8 @@ $payload['custom_prompt'] = $cust;
 			'remaining' => (int) $remain,
 			'processed' => $processed,
 			'total'     => $total,
+			'saved'     => $saved,
+			'message'   => $remain ? '' : aatb_bulk_result_text( (int) $job['done'], (int) $job['fail'], false ),
 		] );
 	}
 
@@ -873,11 +897,11 @@ $payload['custom_prompt'] = $cust;
 		check_ajax_referer( 'aatb_ajax', 'nonce' );
 
 		$job_id = sanitize_text_field( wp_unslash( $_POST['job'] ?? '' ) );
-		$job    = get_transient( 'aatb_job_' . $job_id );
-		if ( ! $job ) wp_send_json_error( [ 'msg' => 'no_job' ], 404 );
+		if ( ! get_transient( 'aatb_job_' . $job_id ) ) wp_send_json_error( [ 'msg' => 'no_job' ], 404 );
 
-		$job['cancel'] = 1;
-		set_transient( 'aatb_job_' . $job_id, $job, HOUR_IN_SECONDS );
+		// Its own key, not a field in the job: the step still running writes the whole job
+		// back when its chunk is done, which erased the flag, so Stop never stopped.
+		set_transient( 'aatb_job_cancel_' . $job_id, 1, HOUR_IN_SECONDS );
 		wp_send_json_success( ['ok'=>true] );
 	}
 
@@ -954,28 +978,12 @@ $payload['custom_prompt'] = $cust;
 
 			if ( $d > 0 && 0 === $f ) {
 				$class = 'notice-success';
-				$text  = sprintf(
-					/* translators: %d: number of images that received alt text. */
-					_n( '%d alt text saved.', '%d alt texts saved.', $d, 'ai-alt-text-builder' ),
-					$d
-				);
 			} elseif ( $d > 0 ) {
 				$class = 'notice-warning';
-				/* translators: 1: images that received alt text, 2: images that failed. */
-				$text  = sprintf( __( '%1$d alt texts saved, %2$d failed.', 'ai-alt-text-builder' ), $d, $f );
 			} else {
 				$class = $stopped ? 'notice-info' : 'notice-error';
-				$text  = $stopped
-					? __( 'Bulk generation stopped. No alt text was changed.', 'ai-alt-text-builder' )
-					: sprintf(
-						/* translators: %d: number of images that could not be processed. */
-						_n( 'Alt text could not be generated for %d image.', 'Alt text could not be generated for %d images.', $f, 'ai-alt-text-builder' ),
-						$f
-					);
 			}
-			if ( $stopped && $d > 0 ) {
-				$text .= ' ' . __( 'Stopped before the end of the selection.', 'ai-alt-text-builder' );
-			}
+			$text = aatb_bulk_result_text( $d, $f, $stopped );
 			printf(
 				'<div class="notice %1$s is-dismissible"><p><strong>%2$s:</strong> %3$s</p></div>',
 				esc_attr( $class ),

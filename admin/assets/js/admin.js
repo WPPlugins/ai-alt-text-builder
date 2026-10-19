@@ -88,8 +88,12 @@ jQuery( function ( $ ) {
 		    $fields = fieldsFor( $btn, id ), old = $fields.first().val() || '',
 		    placeholders = $fields.map( function () { return $( this ).attr( 'placeholder' ) || ''; } ).get();
 
-		/* The old text goes away at once, so "Regenerate" visibly starts over. */
+		/* The old text goes away at once, so "Regenerate" visibly starts over. The model goes
+		   with it: a details view that closes meanwhile (next image, another image clicked)
+		   saves every field that differs from its model, so the empty box would replace the
+		   old text, and stay if the generation then failed. */
 		$fields.val( '' ).attr( 'placeholder', t( 'generatingAlt', 'Generating alt text…' ) );
+		updateModel( id, '' );
 		$btn.prop( 'disabled', true ).attr( 'aria-busy', 'true' ).addClass( 'is-busy' );
 		$ctl.addClass( 'is-busy' );
 		$label.text( t( 'generating', 'Generating…' ) );
@@ -98,6 +102,7 @@ jQuery( function ( $ ) {
 
 		function fail( msg ) {
 			$fields.val( old );
+			updateModel( id, old );
 			$label.text( old ? t( 'regenerate', 'Regenerate' ) : t( 'generate', 'Generate alt text' ) );
 			$stat.addClass( 'is-err' ).text( msg );
 			UI.renderQuality( $q, old );
@@ -156,14 +161,33 @@ jQuery( function ( $ ) {
 	var view = window.wp && wp.media && wp.media.view;
 	if ( ! view || ! view.Attachment || ! view.Attachment.Details ) return;
 
-	var proto = view.Attachment.Details.prototype, render = proto.render;
+	var UI = window.AATB_UI, proto = view.Attachment.Details.prototype, render = proto.render, init = proto.initialize;
+
+	/* WordPress keeps a details view's title and caption in step with its model, but not the
+	   alt text, and a details view saves every field that differs from the model when it
+	   closes. Bulk select in the grid keeps a hidden one for the last image clicked, so its
+	   old (empty) text went back over the alt text just generated. Follow the model here. */
+	proto.initialize = function () {
+		init.apply( this, arguments );
+		this.listenTo( this.model, 'change:alt', function ( m, alt ) {
+			alt = alt || '';
+			var $f = this.$( '[data-setting="alt"] textarea, [data-setting="alt"] input' );
+			if ( ! $f.length || $f.val() === alt ) return;
+			$f.val( alt );
+			var $ctl = this.$( '.aatb-ctl' );
+			if ( ! $ctl.length || $ctl.hasClass( 'is-busy' ) ) return;
+			UI.renderQuality( $ctl.find( '.aatb-quality' ), alt );
+			$ctl.find( '.aatb-gen-label' ).text( alt.trim() ? UI.t( 'regenerate', 'Regenerate' ) : UI.t( 'generate', 'Generate alt text' ) );
+		} );
+	};
+
 	proto.render = function () {
 		render.apply( this, arguments );
 		var m = this.model, id = m && m.get( 'id' ), can = m && m.get( 'can' );
 		if ( ! id || 'image' !== m.get( 'type' ) || ( can && false === can.save ) ) return this;
 		var $desc = this.$( '[data-setting="alt"]' ).next( '.description' );
 		if ( ! $desc.length || this.$( '.aatb-ctl' ).length ) return this;
-		window.AATB_UI.control( id, m.get( 'alt' ) || '' ).addClass( 'aatb-ctl-modal' ).insertAfter( $desc );
+		UI.control( id, m.get( 'alt' ) || '' ).addClass( 'aatb-ctl-modal' ).insertAfter( $desc );
 		return this;
 	};
 } );
