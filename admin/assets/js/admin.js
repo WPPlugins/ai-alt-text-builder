@@ -1,131 +1,182 @@
-/*  AI Alt Text Builder — admin.js (1.0.10)  */
-jQuery(function ($){
+/*  AI Alt Text Builder — admin.js (1.0.18)  */
 
-	/*──────────────── Single “Generate” button ────────────────*/
-	$(document).on('click','.aatb-gen',function (e){
+/* Shared helpers: strings, quality label, the control markup. */
+window.AATB_UI = ( function ( $ ) {
+	var A = window.AATB_Ajax || {}, T = A.i18n || {};
+	function t( k, d ) { return T[ k ] || d; }
+
+	function quality( alt ) {
+		var len = String( alt == null ? '' : alt ).trim().length;
+		if ( ! len )      return { key: 'missing', label: t( 'missing', 'Missing' ), len: 0 };
+		if ( len < 10 )   return { key: 'short',   label: t( 'short', 'Too short' ), len: len };
+		if ( len <= 125 ) return { key: 'good',    label: t( 'good', 'Good' ), len: len };
+		return { key: 'long', label: t( 'long', 'Too long' ), len: len };
+	}
+
+	function renderQuality( $q, alt, withCount ) {
+		var q = quality( alt );
+		$q.attr( 'class', 'aatb-quality aatb-q-' + q.key );
+		$q.find( '.aatb-q-label' ).text( q.label );
+		var $c = $q.find( '.aatb-count' );
+		if ( withCount !== false && q.len ) {
+			if ( ! $c.length ) $c = $( '<span class="aatb-count"/>' ).appendTo( $q );
+			$c.text( q.len + ' / 125' );
+		} else {
+			$c.remove();
+		}
+	}
+
+	/* Same markup as aatb_control_html() in PHP. */
+	function control( id, alt ) {
+		var sid = 'aatb-status-' + id, has = String( alt || '' ).trim() !== '';
+		var $q = $( '<span/>', { 'class': 'aatb-quality', id: 'aatb-quality-' + id } )
+			.append( $( '<span class="aatb-dot" aria-hidden="true"/>' ), $( '<span class="aatb-q-label"/>' ) );
+		renderQuality( $q, alt );
+		return $( '<div/>', { 'class': 'aatb-ctl', 'data-id': id } ).append(
+			$( '<button/>', { type: 'button', 'class': 'button aatb-gen', 'data-id': id, 'aria-describedby': sid } ).append(
+				$( '<span class="aatb-gen-icon" aria-hidden="true"/>' ).text( '✦' ),
+				$( '<span class="aatb-gen-label"/>' ).text( has ? t( 'regenerate', 'Regenerate' ) : t( 'generate', 'Generate alt text' ) )
+			),
+			$( '<span/>', { 'class': 'aatb-status', id: sid, role: 'status', 'aria-live': 'polite' } ),
+			$q
+		);
+	}
+
+	return { t: t, quality: quality, renderQuality: renderQuality, control: control };
+} )( jQuery );
+
+jQuery( function ( $ ) {
+	var A = window.AATB_Ajax || {}, UI = window.AATB_UI, t = UI.t;
+
+	/* Alt text fields that belong to the image a control is attached to. */
+	function fieldsFor( $btn, id ) {
+		var $scope = $btn.closest( '.attachment-details' );
+		var $f = $scope.length ? $scope.find( '[data-setting="alt"] textarea, textarea[data-setting="alt"]' ) : $();
+		return $f.add( $( '#attachment_alt' ).filter( function () { return Number( $( '#post_ID' ).val() || 0 ) === id; } ) )
+			.add( $( '#attachments-' + id + '-alt, [name="attachments[' + id + '][alt]"]' ) );
+	}
+
+	/* Keep the media modal's model in step, so a later edit does not save the old text back.
+	   Silent: a re-render would rebuild the control and drop the "Saved" message. */
+	function updateModel( id, alt ) {
+		if ( window.wp && wp.media && wp.media.attachment ) {
+			var m = wp.media.attachment( id );
+			if ( m ) m.set( 'alt', alt, { silent: true } );
+		}
+	}
+
+	function updateListCell( id, alt ) {
+		var $cell = $( 'tr#post-' + id + ' td.column-aatb_score' );
+		if ( ! $cell.length ) return;
+		var $q = $cell.find( '.aatb-quality' );
+		if ( ! $q.length ) {
+			$q = $( '<span class="aatb-quality"><span class="aatb-dot" aria-hidden="true"></span><span class="aatb-q-label"></span></span>' );
+			$cell.empty().append( $q );
+		}
+		UI.renderQuality( $q, alt, false );
+	}
+
+	/*──────────────── Single "Generate" / "Regenerate" button ────────────────*/
+	$( document ).on( 'click', '.aatb-gen', function ( e ) {
 		e.preventDefault();
 
-		const $btn  = $(this),
-		      id    = Number( $btn.data('id') || 0 ),
-		      $stat = $('#aatb-status-' + id);
+		var $btn = $( this ), id = Number( $btn.data( 'id' ) || 0 );
+		if ( ! id || $btn.prop( 'disabled' ) ) return;
 
-		if ( ! id ) return;
+		var $ctl = $btn.closest( '.aatb-ctl' ), $stat = $ctl.find( '.aatb-status' ),
+		    $q = $ctl.find( '.aatb-quality' ), $label = $btn.find( '.aatb-gen-label' ),
+		    $fields = fieldsFor( $btn, id ), old = $fields.first().val() || '',
+		    placeholders = $fields.map( function () { return $( this ).attr( 'placeholder' ) || ''; } ).get();
 
-		$stat.text('…');
-		$btn.prop('disabled', true);
+		/* The old text goes away at once, so "Regenerate" visibly starts over. */
+		$fields.val( '' ).attr( 'placeholder', t( 'generatingAlt', 'Generating alt text…' ) );
+		$btn.prop( 'disabled', true ).attr( 'aria-busy', 'true' ).addClass( 'is-busy' );
+		$ctl.addClass( 'is-busy' );
+		$label.text( t( 'generating', 'Generating…' ) );
+		$stat.removeClass( 'is-ok is-err' ).text( t( 'generatingAlt', 'Generating alt text…' ) );
+		$q.hide();
 
-		$.post( AATB_Ajax.url, {
-			action : 'aatb_generate_alt',
-			nonce  : AATB_Ajax.nonce,
-			id     : id
-		}, function (r){
-
-			$btn.prop('disabled', false);
-
-			if ( ! r || ! r.success ){
-				alert( 'AI Error: ' + ( r?.data?.msg || 'unknown' ) );
-				$stat.text('');
-				return;
-			}
-
-			const alt = r.data.alt || '';
-
-			/* → If on the attachment edit screen, update the textarea */
-			$('#attachment_alt').val( alt );
-
-			/* → Update inputs inside the Media Modal */
-			$('#attachments-' + id + '-alt').val( alt );
-			$('input[name="attachments['+id+'][alt]"]').val( alt );
-
-			/* → Compute a simple score */
-			const len = ( alt == null ? '' : String( alt ) ).trim().length;
-			let   sc  = 0;
-			if      ( len === 0   ) sc = 0;
-			else if ( len <= 125 ) sc = 100;
-			else if ( len <= 150 ) sc = 80;
-			else if ( len <= 175 ) sc = 60;
-			else if ( len <= 200 ) sc = 20;
-
-			const col = ( sc >= 100 ) ? '#0091e0' : ( sc >= 67 ? '#ffab00' : '#dc3232' );
-
-			/* → Badge (post.php) */
-			const $badge = $('#aatb-score-'+id);
-			if ($badge.length){
-			   $badge.css({background:col}).text(sc+' / 100').show();
-			}
-
-			/* → Trial remaining counter */
-			if (r.data.remaining !== undefined) {
-				$stat.css('color', col).text('Done (' + r.data.remaining + ' left)');
-			} else {
-				$stat.css('color', col).text('Done');
-			}
-
-			/* → Update the badge in the list column */
-			const $cell = $('td.aatb_score[data-colname]').filter(function (){
-				return $(this).closest('tr').attr('id') === 'post-' + id;
-			});
-			if ( $cell.length ){
-				$cell.html(
-					'<span style="background:'+col+';padding:4px 7px;border-radius:3px;'+
-					'color:#fff;font-size:11px;font-weight:600;">'+sc+' / 100</span>'
-				);
-			}
-
-		}, 'json').fail(function (x){
-			console.error( x.responseText );
-			$btn.prop('disabled', false );
-			$stat.text('');
-			alert('Request failed: check console / server logs.');
-		});
-	});
-
-	/*──────────────── AJAX error guard (expired nonce) ────────*/
-	$(document).ajaxError(function (e,xhr,opts){
-		if (opts.data && opts.data.indexOf('aatb_generate_alt')!==-1){
-			if (xhr.status===403 || xhr.responseText==='-1'){
-				location.reload(); // reload the page if the nonce has expired
-			}
+		function fail( msg ) {
+			$fields.val( old );
+			$label.text( old ? t( 'regenerate', 'Regenerate' ) : t( 'generate', 'Generate alt text' ) );
+			$stat.addClass( 'is-err' ).text( msg );
+			UI.renderQuality( $q, old );
+			$q.show();
 		}
-	});
 
-});
+		$.post( A.url, { action: 'aatb_generate_alt', nonce: A.nonce, id: id }, null, 'json' )
+			.done( function ( r ) {
+				if ( ! r || ! r.success ) {
+					fail( ( r && r.data && r.data.msg ) || t( 'error', 'Could not generate alt text.' ) );
+					return;
+				}
+				var alt = r.data.alt || '';
+				$fields.val( alt );
+				updateModel( id, alt );
+				updateListCell( id, alt );
+				$label.text( t( 'regenerate', 'Regenerate' ) );
+				var msg = '✓ ' + t( 'saved', 'Saved' );
+				if ( r.data.remaining !== undefined ) {
+					msg += ' · ' + t( 'left', '%d left' ).replace( '%d', r.data.remaining );
+				}
+				$stat.addClass( 'is-ok' ).text( msg );
+				UI.renderQuality( $q, alt );
+				$q.show();
+			} )
+			.fail( function ( x ) {
+				if ( x && ( x.status === 403 || x.responseText === '-1' ) ) {
+					location.reload(); // expired nonce
+					return;
+				}
+				fail( t( 'requestFailed', 'Request failed. Please try again.' ) );
+			} )
+			.always( function () {
+				$btn.prop( 'disabled', false ).removeAttr( 'aria-busy' ).removeClass( 'is-busy' );
+				$ctl.removeClass( 'is-busy' );
+				$fields.each( function ( i ) { $( this ).attr( 'placeholder', placeholders[ i ] ); } );
+			} );
+	} );
+
+	/* Live character count and label while typing. */
+	$( document ).on( 'input', '#attachment_alt, [data-setting="alt"] textarea', function () {
+		var $f = $( this ), $ctl;
+		if ( this.id === 'attachment_alt' ) {
+			$ctl = $( '.aatb-ctl[data-id="' + Number( $( '#post_ID' ).val() || 0 ) + '"]' );
+		} else {
+			$ctl = $f.closest( '.attachment-details' ).find( '.aatb-ctl' );
+		}
+		if ( ! $ctl.length ) return;
+		UI.renderQuality( $ctl.find( '.aatb-quality' ), $f.val() );
+		$ctl.find( '.aatb-gen-label' ).text( String( $f.val() || '' ).trim() ? t( 'regenerate', 'Regenerate' ) : t( 'generate', 'Generate alt text' ) );
+	} );
+} );
+
+/*──────────── Media modal: "Attachment details" (Media Library grid, editor "Insert media") ────────────*/
+jQuery( function ( $ ) {
+	var view = window.wp && wp.media && wp.media.view;
+	if ( ! view || ! view.Attachment || ! view.Attachment.Details ) return;
+
+	var proto = view.Attachment.Details.prototype, render = proto.render;
+	proto.render = function () {
+		render.apply( this, arguments );
+		var m = this.model, id = m && m.get( 'id' ), can = m && m.get( 'can' );
+		if ( ! id || 'image' !== m.get( 'type' ) || ( can && false === can.save ) ) return this;
+		var $desc = this.$( '[data-setting="alt"]' ).next( '.description' );
+		if ( ! $desc.length || this.$( '.aatb-ctl' ).length ) return this;
+		window.AATB_UI.control( id, m.get( 'alt' ) || '' ).addClass( 'aatb-ctl-modal' ).insertAfter( $desc );
+		return this;
+	};
+} );
 
 /*──────────────── Attachment edit screen (post.php) ───────────────*/
-jQuery(function ($) {
+jQuery( function ( $ ) {
+	if ( ! $( 'body' ).hasClass( 'post-type-attachment' ) ) return;
 
-	if ( !$('body').hasClass('post-type-attachment') ) return;
+	var $alt = $( '#attachment_alt' ), id = Number( $( '#post_ID' ).val() || 0 );
+	if ( ! id || ! $alt.length || $( '.aatb-ctl[data-id="' + id + '"]' ).length ) return;
 
-	const $alt = $('#attachment_alt');                 // textarea
-	const id   = Number( $('#post_ID').val() || 0 );
-	if ( !id || !$alt.length ) return;
-
-	/* wrapper */
-	const $wrap = $('<div/>',{
-		class:'aatb-post-wrap',
-		css:{marginTop:'8px',display:'flex',alignItems:'center',gap:'10px'}
-	});
-
-	/* button */
-	const $btn = $('<button/>',{
-		type:'button',
-		class:'button button-primary aatb-gen',
-		text:'Generate with AI Alt Text Builder',
-		'data-id':id
-	});
-
-	/* status & score */
-	const $stat  = $('<span/>',{id:'aatb-status-'+id});
-	const $badge = $('<span/>',{
-		id:'aatb-score-'+id,
-		css:{
-			background:'#dc3232',color:'#fff',fontSize:'11px',fontWeight:'600',
-			borderRadius:'3px',padding:'3px 6px',display:'none'
-		}
-	});
-
-	$wrap.append($btn,$stat,$badge).insertAfter($alt);
-});
+	window.AATB_UI.control( id, $alt.val() ).insertAfter( $alt );
+} );
 
 /*──────────────── Bulk result: highlight model selector if tokens were insufficient ───────────────*/
 jQuery(function($){
@@ -166,34 +217,42 @@ jQuery(function($){
   var stopping = false;
 
   function render(s){
-    var proc = Number(s.processed||0), tot = Number(s.total||0),
-        done = Number(s.done||0), fail = Number(s.fail||0);
-    $('#aatb-bulk-p').text('processed ' + proc + '/' + tot + ' - success ' + done + ', failed ' + fail);
+    var proc = Number(s.processed||0), tot = Number(s.total||$('#aatb-bulk-p').data('total')||0);
+    $('#aatb-bulk-p').text(proc + ' / ' + tot);
+    $('.aatb-bulk-notice .aatb-pbar i').css('width', (tot ? Math.round(100*proc/tot) : 0) + '%');
   }
 
   function finish(s){
     var u = new URL(location.href);
     u.searchParams.delete('aatb_job');
-    if(s){ u.searchParams.set('aatb_done', s.done||0); u.searchParams.set('aatb_fail', s.fail||0); }
+    if(s){
+      u.searchParams.set('aatb_done', s.done||0); u.searchParams.set('aatb_fail', s.fail||0);
+      if(s.cancelled){ u.searchParams.set('aatb_stopped', 1); }
+    }
     location.href = u.toString();
   }
 
   function step(){
-    if(stopping) return;
     $.post(ajaxurl,{action:'aatb_bulk_step',job:job,nonce:nonce},function(r){
-      if(!r || !r.success){ console.error(r); $('#aatb-bulk-p').text('error'); return; }
+      if(!r || !r.success){
+        $('.aatb-bulk-notice').removeClass('notice-info').addClass('notice-error').find('.aatb-spin, .aatb-pbar, #aatb-bulk-cancel').remove();
+        $('#aatb-bulk-p').text((r && r.data && r.data.msg) || ((window.AATB_Ajax && AATB_Ajax.i18n && AATB_Ajax.i18n.requestFailed) || 'Request failed. Please try again.'));
+        return;
+      }
       var s=r.data; render(s);
       if(s.cancelled || (s.remaining||0)===0){ finish(s); }
       else { step(); }
     },'json').fail(function(){ setTimeout(step, 1200); });
   }
 
+  // The step loop keeps running and ends on the server's "cancelled" answer;
+  // calling step() here again used to stop the loop, so Cancel hung forever.
   $(document).on('click', '#aatb-bulk-cancel', function(){
     if(stopping) return; stopping = true;
-    $('#aatb-bulk-p').text('cancelling…');
-    $.post(ajaxurl,{action:'aatb_bulk_cancel',job:job,nonce:nonce},function(){
-      step();
-    },'json').fail(function(){ step(); });
+    $(this).prop('disabled', true);
+    var T = (window.AATB_Ajax && AATB_Ajax.i18n) || {};
+    $(this).text(T.stopping || 'Stopping…');
+    $.post(ajaxurl,{action:'aatb_bulk_cancel',job:job,nonce:nonce},null,'json');
   });
 
   step();

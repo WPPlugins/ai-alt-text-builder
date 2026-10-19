@@ -4,7 +4,7 @@ Tags: alt text, alt text generator, image seo, accessibility, ai
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.17
+Stable tag: 1.0.18
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,7 +29,7 @@ Images without alt text cost you twice. Search engines cannot tell what the imag
 - Works with every image in the Media Library, including WooCommerce product images, and with any theme, page builder or SEO plugin
 - **Pro:** Bulk generation, auto-generate on upload, all languages, all models, custom prompts
 - Language selector (English, Deutsch, Francais, Espanol, Turkce, or custom)
-- Model choice (GPT-4.1 Mini, GPT-4.1, GPT-4o)
+- Three quality tiers: Economical, Balanced, Premium
 
 == External services ==
 
@@ -60,7 +60,8 @@ This plugin connects to RankPilotAI’s API to generate ALT text and to fetch to
 === Providers ===
 
 - RankPilotAI (Terms: https://rankpilotai.com/terms-and-conditions, Privacy: https://rankpilotai.com/privacy-policy)
-- OpenAI (BYOK mode only - Terms: https://openai.com/policies/terms-of-use, Privacy: https://openai.com/policies/privacy-policy)
+- Anthropic (Claude API): in Trial and Pro mode the RankPilotAI API passes the image URL and the instruction prompt to Anthropic to generate the ALT text. Terms: https://www.anthropic.com/legal/commercial-terms, Privacy: https://www.anthropic.com/legal/privacy
+- OpenAI: used by the RankPilotAI API as an automatic fallback when Anthropic is unavailable, and called directly from your site in BYOK mode. Terms: https://openai.com/policies/terms-of-use, Privacy: https://openai.com/policies/privacy-policy
 
 == Installation ==
 1. Upload and activate the plugin.
@@ -106,6 +107,18 @@ Yes, with Pro. Bulk generation works through your Media Library images in batche
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.18 =
+* New: the Generate button now also appears in the "Attachment details" window, which opens when you click an image in the Media Library grid or pick one in the editor's media window. Before, it was only on the separate attachment edit screen.
+* New: a "Generate alt text (N)" button in the Media Library grid view. Click Bulk select, pick images and generate alt text for all of them, with a progress bar and a Stop button. Before, bulk generation was only reachable from the list view's Bulk actions menu.
+* Improved: the Generate control now uses the standard WordPress button style. Clicking it clears the field and shows "Generating…" until the new alt text arrives; once an image has alt text, the button reads "Regenerate". If generation fails, the previous text is put back.
+* Improved: the "100 / 100" score is replaced by a clear label (Missing, Too short, Good, Too long) and a character count, in the field and in the Media Library column (now named "Alt Text").
+* Improved: a calmer settings screen in the WordPress admin style. The model cards now show the quality tiers (Economical, Balanced, Premium) with their token cost, the screen says which AI service generates the text, and Pro users no longer see the mode comparison table.
+* Security: the site key is masked on the settings screen; "Change site key" opens an empty field instead of showing the current key.
+* Accessibility: progress and result messages are announced to screen readers, and the settings screen buttons use the WordPress admin button styles with a visible keyboard focus.
+* Security: generating alt text, for one image or in bulk, now also checks that the user may edit that specific image.
+* Improved: the list view's bulk progress now shows a progress bar, "Generating alt text for N images…" and a Stop button, and ends with one clear result message instead of "processed 0/0 - success 0, failed 0".
+* Fix: stopping a bulk job from the list view no longer stays on "cancelling…".
 
 = 1.0.17 =
 * Fix: when the RankPilotAI API answered with a structured error object (for example `{"error":{"message":"..."}}`) instead of a plain string, generating ALT text ended in a server error and the real reason never reached you. The message inside the object is now shown. This extends the 1.0.16 trial fix to the Site Key path.

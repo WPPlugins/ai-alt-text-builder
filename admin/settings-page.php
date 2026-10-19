@@ -145,8 +145,9 @@ function aatb_render_settings_page() {
 				</div>
 				<div class="aatb-header-right">
 					<?php if ( $mode !== 'none' ) : ?>
+					<?php $mode_labels = [ 'trial' => __( 'Free trial', 'ai-alt-text-builder' ), 'byok' => __( 'Own API key', 'ai-alt-text-builder' ), 'pro' => __( 'Pro', 'ai-alt-text-builder' ) ]; ?>
 					<span class="aatb-mode-pill aatb-mode-pill-<?php echo esc_attr( $mode ); ?>">
-						<?php echo esc_html( strtoupper( $mode ) ); ?> MODE
+						<?php echo esc_html( $mode_labels[ $mode ] ?? ucfirst( $mode ) ); ?>
 					</span>
 					<?php endif; ?>
 					<span class="aatb-version-badge">v<?php echo esc_html( AATB_VERSION ); ?></span>
@@ -160,8 +161,13 @@ function aatb_render_settings_page() {
 		<!-- ==================== SECTION 1: MODE SELECTION ==================== -->
 		<div class="aatb-section">
 			<div class="aatb-section-header">
+				<?php if ( $mode === 'none' ) : ?>
 				<h2>Getting Started</h2>
 				<p>Choose how you want to generate alt text for your images.</p>
+				<?php else : ?>
+				<h2>Your plan</h2>
+				<p>Mode, usage and key for this site.</p>
+				<?php endif; ?>
 			</div>
 
 			<?php if ( $mode === 'none' ) : ?>
@@ -174,14 +180,14 @@ function aatb_render_settings_page() {
 					<h3>Free Trial</h3>
 					<p class="aatb-mode-card-desc">Start instantly with 25 free alt text generations. No API key needed.</p>
 					<ul class="aatb-mode-card-features">
-						<li>25 lifetime tokens</li>
-						<li>GPT-4.1 Mini model</li>
+						<li>25 free generations</li>
+						<li>Economical quality tier</li>
 						<li>English only</li>
-						<li>Single image generation</li>
-						<li>SEO score badge</li>
+						<li>One image at a time</li>
+						<li>Alt text quality labels</li>
 					</ul>
 					<button type="button" class="aatb-btn aatb-btn-trial" id="aatb-start-trial">
-						Start Free Trial
+						Start free trial
 					</button>
 					<p class="aatb-mode-card-note">No credit card required</p>
 				</div>
@@ -193,17 +199,17 @@ function aatb_render_settings_page() {
 					<p class="aatb-mode-card-desc">Use your own OpenAI API key. You pay OpenAI directly, we don't touch your key.</p>
 					<ul class="aatb-mode-card-features">
 						<li>Unlimited generations</li>
-						<li>GPT-4.1 Mini model</li>
+						<li>OpenAI GPT-4.1 mini with your key</li>
 						<li>English only</li>
-						<li>Single image generation</li>
-						<li class="aatb-feature-na">No SEO score badge</li>
+						<li>One image at a time</li>
+						<li>Alt text quality labels</li>
 					</ul>
 					<div class="aatb-byok-inline-form" id="aatb-byok-form" style="display:none;">
 						<input type="text" id="aatb-byok-key" placeholder="sk-..." autocomplete="off">
-						<button type="button" class="aatb-btn aatb-btn-byok-save" id="aatb-save-byok">Save Key</button>
+						<button type="button" class="aatb-btn aatb-btn-byok-save" id="aatb-save-byok">Save key</button>
 					</div>
 					<button type="button" class="aatb-btn aatb-btn-byok" id="aatb-show-byok-form">
-						Enter OpenAI Key
+						Enter OpenAI key
 					</button>
 					<p class="aatb-mode-card-note">Your key stays on your server</p>
 				</div>
@@ -217,22 +223,22 @@ function aatb_render_settings_page() {
 						<li>No API key needed</li>
 						<li>Bulk generation</li>
 						<li>Auto-generate on upload</li>
-						<li>All models (Mini/4.1/4o)</li>
+						<li>All quality tiers</li>
 						<li>All languages</li>
-						<li>Custom prompt</li>
-						<li>SEO score badge</li>
+						<li>Custom directives</li>
+						<li>Alt text quality labels</li>
 					</ul>
 					<form method="post" class="aatb-pro-inline-form" id="aatb-pro-form" style="display:none;">
 						<?php wp_nonce_field('aatb_save_site_key'); ?>
 						<input type="hidden" name="aatb_action" value="aatb_save_site_key">
 						<input type="text" name="site_token" placeholder="rp_xxxxxxxxxxxxxxxxx" required>
-						<button type="submit" class="aatb-btn aatb-btn-pro-save">Save Key</button>
+						<button type="submit" class="aatb-btn aatb-btn-pro-save">Save key</button>
 					</form>
 					<button type="button" class="aatb-btn aatb-btn-pro" id="aatb-show-pro-form">
-						Enter Site Key
+						Enter site key
 					</button>
 					<p class="aatb-mode-card-note">
-						<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener">Get a Site Key</a>
+						<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener">Get a site key</a>
 					</p>
 				</div>
 			</div>
@@ -260,7 +266,7 @@ function aatb_render_settings_page() {
 				<div class="aatb-trial-exhausted">
 					<p>Your trial tokens are used up. Choose one of these options to continue:</p>
 					<div class="aatb-trial-cta-row">
-						<button type="button" class="aatb-btn aatb-btn-byok" id="aatb-show-byok-form">Use Your OpenAI Key (Free)</button>
+						<button type="button" class="aatb-btn aatb-btn-byok" id="aatb-show-byok-form">Use your OpenAI key (free)</button>
 						<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener" class="aatb-btn aatb-btn-pro">Upgrade to Pro</a>
 					</div>
 				</div>
@@ -268,12 +274,12 @@ function aatb_render_settings_page() {
 
 				<div class="aatb-byok-inline-form" id="aatb-byok-form" style="display:none;">
 					<input type="text" id="aatb-byok-key" placeholder="sk-..." autocomplete="off">
-					<button type="button" class="aatb-btn aatb-btn-byok-save" id="aatb-save-byok">Save Key</button>
+					<button type="button" class="aatb-btn aatb-btn-byok-save" id="aatb-save-byok">Save key</button>
 				</div>
 
 				<div class="aatb-panel-footer">
 					<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener" class="aatb-upsell-link">
-						Upgrade to Pro for bulk generation, auto-generate, all languages, all models &amp; no API key hassle
+						Upgrade to Pro for bulk generation, auto-generate, all languages and all quality tiers, with no API key to manage
 					</a>
 				</div>
 			</div>
@@ -293,12 +299,12 @@ function aatb_render_settings_page() {
 
 				<div class="aatb-byok-key-display">
 					<code><?php echo esc_html( $byok_key_masked ); ?></code>
-					<button type="button" class="aatb-btn aatb-btn-sm aatb-btn-danger" id="aatb-remove-byok">Remove Key</button>
+					<button type="button" class="aatb-btn aatb-btn-sm aatb-btn-danger" id="aatb-remove-byok">Remove key</button>
 				</div>
 
 				<div class="aatb-panel-footer">
 					<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener" class="aatb-upsell-link">
-						Upgrade to Pro for bulk generation, auto-generate, all languages &amp; models
+						Upgrade to Pro for bulk generation, auto-generate, all languages and all quality tiers
 					</a>
 				</div>
 			</div>
@@ -317,9 +323,6 @@ function aatb_render_settings_page() {
 					<span class="aatb-badge aatb-badge-success">Connected</span>
 				</div>
 
-				<div class="aatb-token-display">
-					<code><?php echo esc_html( $token ); ?></code>
-				</div>
 
 				<?php if ( $usage !== null ) : ?>
 				<div class="aatb-usage-grid">
@@ -346,7 +349,7 @@ function aatb_render_settings_page() {
 				<?php
 				$pct = $limit ? round( ( ( (int) $limit - (int) $remain ) / max( 1, (int) $limit ) ) * 100 ) : 0;
 				$pct = max( 0, min( 100, (int) $pct ) );
-				$bar_color = ( (int) $remain === 0 ) ? '#ef4444' : '#3b82f6';
+				$bar_color = ( (int) $remain === 0 ) ? '#d63638' : '#2271b1';
 				?>
 				<div class="aatb-progress-wrap">
 					<div class="aatb-progress-bar">
@@ -357,24 +360,34 @@ function aatb_render_settings_page() {
 
 				<div class="aatb-usage-cta">
 					<?php
-					$btn_label = ( $membership === 'free' ) ? 'GET PREMIUM NOW' : 'BUY TOKENS';
+					$btn_label = ( $membership === 'free' ) ? __( 'Get Premium', 'ai-alt-text-builder' ) : __( 'Buy tokens', 'ai-alt-text-builder' );
 					$btn_url   = ( $membership === 'free' )
 						? 'https://rankpilotai.com/ai-alt-text-builder-pricing/'
 						: 'https://rankpilotai.com/tokens-1/?plugin=ai-alt-text-builder';
 					?>
-					<a href="<?php echo esc_url( $btn_url ); ?>" target="_blank" rel="noopener" class="aatb-btn aatb-btn-primary">
+					<a href="<?php echo esc_url( $btn_url ); ?>" target="_blank" rel="noopener" class="aatb-btn">
 						<?php echo esc_html( $btn_label ); ?>
 					</a>
 				</div>
 				<?php endif; ?>
 
-				<!-- Update Key -->
+				<!-- Site key: masked, it works like a password -->
+				<?php
+				$t_len      = strlen( (string) $token );
+				$token_mask = $t_len > 8 ? substr( $token, 0, 4 ) . str_repeat( '•', 8 ) . substr( $token, -4 ) : str_repeat( '•', 8 );
+				?>
 				<div class="aatb-update-key">
-					<form method="post" class="aatb-field-row">
+					<div class="aatb-key-row">
+						<span class="aatb-key-label"><?php esc_html_e( 'Site key', 'ai-alt-text-builder' ); ?></span>
+						<code class="aatb-key-masked"><?php echo esc_html( $token_mask ); ?></code>
+						<button type="button" class="aatb-btn aatb-btn-sm" id="aatb-change-key" aria-expanded="false" aria-controls="aatb-change-key-form"><?php esc_html_e( 'Change site key', 'ai-alt-text-builder' ); ?></button>
+					</div>
+					<form method="post" class="aatb-field-row" id="aatb-change-key-form" hidden>
 						<?php wp_nonce_field('aatb_save_site_key'); ?>
 						<input type="hidden" name="aatb_action" value="aatb_save_site_key">
-						<input type="text" name="site_token" value="<?php echo esc_attr( $token ); ?>" placeholder="rp_xxxxxxxxxxxxxxxxx">
-						<button type="submit" class="aatb-btn aatb-btn-primary">Update</button>
+						<label class="screen-reader-text" for="aatb-new-site-key"><?php esc_html_e( 'New site key', 'ai-alt-text-builder' ); ?></label>
+						<input type="text" id="aatb-new-site-key" name="site_token" value="" placeholder="<?php esc_attr_e( 'Paste your new site key', 'ai-alt-text-builder' ); ?>" autocomplete="off" required>
+						<button type="submit" class="aatb-btn aatb-btn-primary"><?php esc_html_e( 'Save key', 'ai-alt-text-builder' ); ?></button>
 					</form>
 				</div>
 			</div>
@@ -385,7 +398,7 @@ function aatb_render_settings_page() {
 		<?php if ( $mode !== 'none' ) : ?>
 		<div class="aatb-section">
 			<div class="aatb-section-header">
-				<h2>Alt-Text Settings</h2>
+				<h2>Alt text settings</h2>
 				<p>Configure how AI generates alt text for your images.</p>
 			</div>
 
@@ -397,11 +410,11 @@ function aatb_render_settings_page() {
 				<div class="aatb-card">
 					<div class="aatb-card-header">
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-						<h3>AI Model</h3>
+						<h3>Quality tier</h3>
 						<?php if ( ! $is_pro ) : ?>
 						<span class="aatb-lock-badge">
 							<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM12 3c1.66 0 3 1.34 3 3v2H9V6c0-1.66 1.34-3 3-3zm0 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>
-							Mini only
+							Economical only
 						</span>
 						<?php endif; ?>
 					</div>
@@ -412,10 +425,10 @@ function aatb_render_settings_page() {
 							<div class="aatb-model-card-inner">
 								<span class="aatb-model-dot" style="background:#22c55e;"></span>
 								<div class="aatb-model-info">
-									<strong>GPT-4.1 Mini</strong>
-									<span class="aatb-model-tag">Economical</span>
+									<strong>Economical</strong>
+									<span class="aatb-model-tag">Fast, accurate descriptions</span>
 								</div>
-								<span class="aatb-model-cost">1 token</span>
+								<span class="aatb-model-cost">1 token / image</span>
 							</div>
 						</label>
 
@@ -426,10 +439,10 @@ function aatb_render_settings_page() {
 							<div class="aatb-model-card-inner">
 								<span class="aatb-model-dot" style="background:#3b82f6;"></span>
 								<div class="aatb-model-info">
-									<strong>GPT-4.1</strong>
-									<span class="aatb-model-tag">Balanced</span>
+									<strong>Balanced</strong>
+									<span class="aatb-model-tag">More detail</span>
 								</div>
-								<span class="aatb-model-cost">3 tokens</span>
+								<span class="aatb-model-cost">3 tokens / image</span>
 								<?php if ( ! $is_pro ) : ?><span class="aatb-pro-tag">PRO</span><?php endif; ?>
 							</div>
 						</label>
@@ -441,21 +454,28 @@ function aatb_render_settings_page() {
 							<div class="aatb-model-card-inner">
 								<span class="aatb-model-dot" style="background:#a855f7;"></span>
 								<div class="aatb-model-info">
-									<strong>GPT-4o</strong>
-									<span class="aatb-model-tag">Premium</span>
+									<strong>Premium</strong>
+									<span class="aatb-model-tag">Most detailed</span>
 								</div>
-								<span class="aatb-model-cost">5 tokens</span>
+								<span class="aatb-model-cost">5 tokens / image</span>
 								<?php if ( ! $is_pro ) : ?><span class="aatb-pro-tag">PRO</span><?php endif; ?>
 							</div>
 						</label>
 					</div>
+					<p class="aatb-field-hint aatb-provider-note">
+						<?php if ( $mode === 'byok' ) : ?>
+						<?php esc_html_e( 'Your own key mode uses OpenAI GPT-4.1 mini, called directly from this site with your key.', 'ai-alt-text-builder' ); ?>
+						<?php else : ?>
+						<?php esc_html_e( 'Alt text is generated by the RankPilotAI service, which uses Anthropic Claude with OpenAI as an automatic fallback. Images are passed by URL and not stored.', 'ai-alt-text-builder' ); ?>
+						<?php endif; ?>
+					</p>
 				</div>
 
 				<!-- Language Selection -->
 				<div class="aatb-card">
 					<div class="aatb-card-header">
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-						<h3>Alt-Text Language</h3>
+						<h3>Alt text language</h3>
 						<?php if ( ! $is_pro ) : ?>
 						<span class="aatb-lock-badge">
 							<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM12 3c1.66 0 3 1.34 3 3v2H9V6c0-1.66 1.34-3 3-3zm0 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>
@@ -492,7 +512,7 @@ function aatb_render_settings_page() {
 				<div class="aatb-card <?php echo ! $is_pro ? 'aatb-card-locked' : ''; ?>">
 					<div class="aatb-card-header">
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-						<h3>Custom Prompt</h3>
+						<h3>Custom directives</h3>
 						<?php if ( ! $is_pro ) : ?>
 						<span class="aatb-pro-tag">PRO</span>
 						<?php endif; ?>
@@ -520,7 +540,7 @@ function aatb_render_settings_page() {
 				<div class="aatb-card <?php echo ! $is_pro ? 'aatb-card-locked' : ''; ?>">
 					<div class="aatb-card-header">
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
-						<h3>Auto-Generate on Upload</h3>
+						<h3>Auto-generate on upload</h3>
 						<?php if ( ! $is_pro ) : ?>
 						<span class="aatb-pro-tag">PRO</span>
 						<?php endif; ?>
@@ -543,17 +563,18 @@ function aatb_render_settings_page() {
 				<div class="aatb-form-actions">
 					<button type="submit" class="aatb-btn aatb-btn-primary aatb-btn-lg">
 						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-						Save Settings
+						Save settings
 					</button>
 				</div>
 			</form>
 		</div>
 		<?php endif; ?>
 
-		<!-- ==================== SECTION 3: FEATURE COMPARISON ==================== -->
+		<!-- ==================== SECTION 3: FEATURE COMPARISON (not shown to Pro users) ==================== -->
+		<?php if ( $mode !== 'pro' ) : ?>
 		<div class="aatb-section">
 			<div class="aatb-section-header">
-				<h2>Feature Comparison</h2>
+				<h2>Compare modes</h2>
 				<p>See what's available in each mode.</p>
 			</div>
 
@@ -569,31 +590,31 @@ function aatb_render_settings_page() {
 					</thead>
 					<tbody>
 						<tr>
-							<td>No API Key Needed</td>
+							<td>No API key needed</td>
 							<td><span class="aatb-check">&#10003;</span></td>
 							<td><span class="aatb-cross">&#10005;</span> <small>Your OpenAI key</small></td>
 							<td><span class="aatb-check">&#10003;</span> <small>We handle it</small></td>
 						</tr>
 						<tr>
-							<td>Single Image Generate</td>
+							<td>One-click generation</td>
 							<td><span class="aatb-check">&#10003;</span></td>
 							<td><span class="aatb-check">&#10003;</span></td>
 							<td><span class="aatb-check">&#10003;</span></td>
 						</tr>
 						<tr>
-							<td>Bulk Generation</td>
+							<td>Bulk generation</td>
 							<td><span class="aatb-cross">&#10005;</span></td>
 							<td><span class="aatb-cross">&#10005;</span></td>
 							<td><span class="aatb-check">&#10003;</span></td>
 						</tr>
 						<tr>
-							<td>Auto-Generate on Upload</td>
+							<td>Auto-generate on upload</td>
 							<td><span class="aatb-cross">&#10005;</span></td>
 							<td><span class="aatb-cross">&#10005;</span></td>
 							<td><span class="aatb-check">&#10003;</span></td>
 						</tr>
 						<tr>
-							<td>SEO Score Badge</td>
+							<td>Alt text quality labels</td>
 							<td><span class="aatb-check">&#10003;</span></td>
 							<td><span class="aatb-check">&#10003;</span></td>
 							<td><span class="aatb-check">&#10003;</span></td>
@@ -605,13 +626,13 @@ function aatb_render_settings_page() {
 							<td>All languages</td>
 						</tr>
 						<tr>
-							<td>AI Models</td>
-							<td>Mini</td>
-							<td>Mini</td>
-							<td>Mini / 4.1 / 4o</td>
+							<td>Quality tiers</td>
+							<td>Economical</td>
+							<td>GPT-4.1 mini</td>
+							<td>Economical / Balanced / Premium</td>
 						</tr>
 						<tr>
-							<td>Custom Prompt</td>
+							<td>Custom directives</td>
 							<td><span class="aatb-cross">&#10005;</span></td>
 							<td><span class="aatb-cross">&#10005;</span></td>
 							<td><span class="aatb-check">&#10003;</span></td>
@@ -625,16 +646,15 @@ function aatb_render_settings_page() {
 					</tbody>
 				</table>
 
-				<?php if ( $mode !== 'pro' ) : ?>
 				<div class="aatb-compare-cta">
 					<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener" class="aatb-btn aatb-btn-pro aatb-btn-lg">
 						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
 						Get Pro
 					</a>
 				</div>
-				<?php endif; ?>
 			</div>
 		</div>
+		<?php endif; ?>
 
 		</div>
 	</div>
@@ -656,8 +676,10 @@ function aatb_render_settings_page() {
 
 	/* ========== HEADER ========== */
 	.aatb-header{
-		background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 50%,#1e40af 100%);
-		border-radius:12px 12px 0 0;
+		background:#fff;
+		border:1px solid #dcdcde;
+		border-bottom:none;
+		border-radius:8px 8px 0 0;
 		padding:0;
 		margin-top:20px;
 	}
@@ -665,49 +687,47 @@ function aatb_render_settings_page() {
 		display:flex;
 		align-items:center;
 		justify-content:space-between;
-		padding:24px 32px;
+		padding:18px 32px;
 	}
 	.aatb-header-left{display:flex;align-items:center;gap:16px;}
 	.aatb-logo-icon{
-		width:48px;height:48px;
-		background:rgba(255,255,255,.12);
+		width:44px;height:44px;
+		background:#f0f6fc;
 		border-radius:12px;
 		display:flex;align-items:center;justify-content:center;
 		flex-shrink:0;
 	}
 	.aatb-logo-icon img{border-radius:6px;}
 	.aatb-header-title{
-		font-size:22px;font-weight:700;color:#fff;margin:0;line-height:1.2;
+		font-size:20px;font-weight:600;color:#1d2327;margin:0;line-height:1.3;padding:0;
 	}
 	.aatb-header-subtitle{
-		font-size:13px;color:rgba(255,255,255,.65);margin:2px 0 0;
+		font-size:13px;color:#646970;margin:2px 0 0;
 	}
 	.aatb-header-right{display:flex;align-items:center;gap:10px;}
 	.aatb-version-badge{
-		background:rgba(255,255,255,.15);
-		color:rgba(255,255,255,.85);
+		background:#f0f0f1;
+		color:#50575e;
 		padding:4px 12px;
 		border-radius:20px;
 		font-size:12px;
 		font-weight:600;
 	}
 	.aatb-mode-pill{
-		padding:4px 14px;
+		padding:3px 12px;
 		border-radius:20px;
-		font-size:11px;
-		font-weight:700;
-		letter-spacing:.5px;
+		font-size:12px;
+		font-weight:600;
 	}
-	.aatb-mode-pill-trial{background:#dcfce7;color:#16a34a;}
-	.aatb-mode-pill-byok{background:#dbeafe;color:#2563eb;}
-	.aatb-mode-pill-pro{background:#fef3c7;color:#d97706;}
+	.aatb-mode-pill-trial{background:#f0f6fc;color:#135e96;}
+	.aatb-mode-pill-byok{background:#f0f6fc;color:#135e96;}
+	.aatb-mode-pill-pro{background:#edfaef;color:#00631c;}
 
 	/* ========== MAIN CONTENT ========== */
 	.aatb-main-content{
-		background:#f8fafc;
-		border:1px solid #e2e8f0;
-		border-top:none;
-		border-radius:0 0 12px 12px;
+		background:#f6f7f7;
+		border:1px solid #dcdcde;
+		border-radius:0 0 8px 8px;
 		padding:32px;
 	}
 
@@ -730,8 +750,8 @@ function aatb_render_settings_page() {
 	}
 	.aatb-mode-card{
 		background:#fff;
-		border:2px solid #e2e8f0;
-		border-radius:12px;
+		border:1px solid #dcdcde;
+		border-radius:8px;
 		padding:28px 24px;
 		position:relative;
 		display:flex;
@@ -739,8 +759,7 @@ function aatb_render_settings_page() {
 		transition:border-color .2s,box-shadow .2s;
 	}
 	.aatb-mode-card:hover{
-		border-color:#93c5fd;
-		box-shadow:0 4px 16px rgba(0,0,0,.06);
+		border-color:#2271b1;
 	}
 	.aatb-mode-card-badge{
 		position:absolute;
@@ -751,9 +770,9 @@ function aatb_render_settings_page() {
 		font-weight:700;
 		letter-spacing:1px;
 	}
-	.aatb-mode-card-trial .aatb-mode-card-badge{background:#dcfce7;color:#16a34a;}
-	.aatb-mode-card-byok .aatb-mode-card-badge{background:#dbeafe;color:#2563eb;}
-	.aatb-mode-card-pro .aatb-mode-card-badge{background:#fef3c7;color:#d97706;}
+	.aatb-mode-card-trial .aatb-mode-card-badge,
+	.aatb-mode-card-byok .aatb-mode-card-badge{background:#f0f6fc;color:#135e96;}
+	.aatb-mode-card-pro .aatb-mode-card-badge{background:#2271b1;color:#fff;}
 
 	.aatb-mode-card h3{
 		font-size:18px;font-weight:700;color:#0f172a;margin:0 0 8px;
@@ -791,9 +810,9 @@ function aatb_render_settings_page() {
 		border-radius:12px;
 		padding:28px;
 	}
-	.aatb-panel-trial{border-color:#86efac;}
-	.aatb-panel-byok{border-color:#93c5fd;}
-	.aatb-panel-pro{border-color:#fbbf24;}
+	.aatb-panel-trial,
+	.aatb-panel-byok,
+	.aatb-panel-pro{border-color:#dcdcde;}
 
 	.aatb-panel-header{
 		display:flex;align-items:center;gap:16px;
@@ -806,8 +825,9 @@ function aatb_render_settings_page() {
 		display:flex;align-items:center;justify-content:center;
 		flex-shrink:0;
 	}
-	.aatb-panel-byok .aatb-panel-icon{background:#eff6ff;color:#2563eb;}
-	.aatb-panel-icon-pro{background:#fef3c7 !important;color:#d97706 !important;}
+	.aatb-panel-icon,
+	.aatb-panel-byok .aatb-panel-icon,
+	.aatb-panel-icon-pro{background:#f0f6fc !important;color:#2271b1 !important;}
 
 	.aatb-panel-header h3{font-size:16px;font-weight:700;color:#0f172a;margin:0;}
 	.aatb-panel-header p{font-size:13px;color:#64748b;margin:4px 0 0;}
@@ -888,7 +908,7 @@ function aatb_render_settings_page() {
 		margin-bottom:20px;
 		transition:box-shadow .2s ease;
 	}
-	.aatb-card:hover{box-shadow:0 1px 8px rgba(0,0,0,.04);}
+	.aatb-card:hover{box-shadow:none;}
 	.aatb-card-locked{opacity:.75;}
 	.aatb-card-header{
 		display:flex;
@@ -997,70 +1017,40 @@ function aatb_render_settings_page() {
 	}
 	.aatb-toggle-label{font-size:14px;color:#334155;}
 
-	/* ========== BUTTONS ========== */
+	/* ========== SITE KEY (masked) ========== */
+	.aatb-key-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+	.aatb-key-label{font-size:13px;font-weight:600;color:#1d2327;}
+	.aatb-key-masked{font-size:13px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:4px;padding:4px 10px;letter-spacing:.5px;color:#50575e;}
+	#aatb-change-key-form{margin-top:12px;}
+	#aatb-change-key-form[hidden]{display:none !important;}
+	.aatb-provider-note{margin:12px 2px 0;}
+
+	/* ========== BUTTONS ==========
+	 * WordPress admin button language (1.0.18): flat, 3px corners, no gradients
+	 * or shadows. Main action = WP primary blue, other actions = WP secondary.
+	 */
 	.aatb-btn{
-		display:inline-flex;align-items:center;justify-content:center;gap:8px;
-		padding:10px 20px;
-		font-size:14px;font-weight:600;
-		border:none;border-radius:8px;
-		cursor:pointer;
-		text-decoration:none;
-		transition:all .15s ease;
-		line-height:1.4;
+		display:inline-flex;align-items:center;justify-content:center;gap:6px;
+		min-height:32px;padding:0 14px;
+		font-size:13px;font-weight:400;line-height:2.15384615;
+		border:1px solid #2271b1;border-radius:3px;
+		background:#f6f7f7;color:#2271b1 !important;
+		cursor:pointer;text-decoration:none;white-space:nowrap;
+		box-shadow:none;transition:none;
 	}
-	.aatb-btn-primary{
-		background:linear-gradient(135deg,#2563eb,#1d4ed8);
-		color:#fff !important;
-		box-shadow:0 1px 3px rgba(37,99,235,.3);
+	.aatb-btn:hover{background:#f0f0f1;border-color:#0a4b78;color:#0a4b78 !important;}
+	.aatb-btn:focus{outline:2px solid transparent;box-shadow:0 0 0 1px #fff,0 0 0 3px #2271b1;}
+	.aatb-btn-primary,.aatb-btn-trial,.aatb-btn-pro,.aatb-btn-pro-save,.aatb-btn-byok-save{
+		background:#2271b1;border-color:#2271b1;color:#fff !important;
 	}
-	.aatb-btn-primary:hover{
-		background:linear-gradient(135deg,#3b82f6,#2563eb);
-		box-shadow:0 2px 8px rgba(37,99,235,.35);
-		transform:translateY(-1px);
-		color:#fff !important;
+	.aatb-btn-primary:hover,.aatb-btn-trial:hover,.aatb-btn-pro:hover,.aatb-btn-pro-save:hover,.aatb-btn-byok-save:hover{
+		background:#135e96;border-color:#135e96;color:#fff !important;
 	}
-	.aatb-btn-trial{
-		background:linear-gradient(135deg,#22c55e,#16a34a);
-		color:#fff !important;width:100%;
-		box-shadow:0 1px 3px rgba(22,163,74,.3);
-	}
-	.aatb-btn-trial:hover{
-		background:linear-gradient(135deg,#4ade80,#22c55e);
-		box-shadow:0 2px 8px rgba(22,163,74,.35);
-		transform:translateY(-1px);
-	}
-	.aatb-btn-byok{
-		background:linear-gradient(135deg,#3b82f6,#2563eb);
-		color:#fff !important;width:100%;
-		box-shadow:0 1px 3px rgba(37,99,235,.3);
-	}
-	.aatb-btn-byok:hover{
-		background:linear-gradient(135deg,#60a5fa,#3b82f6);
-		transform:translateY(-1px);
-	}
-	.aatb-btn-byok-save{
-		background:#2563eb;color:#fff !important;
-		padding:10px 16px;white-space:nowrap;
-	}
-	.aatb-btn-pro{
-		background:linear-gradient(135deg,#f59e0b,#d97706);
-		color:#fff !important;width:100%;
-		box-shadow:0 1px 3px rgba(217,119,6,.3);
-	}
-	.aatb-btn-pro:hover{
-		background:linear-gradient(135deg,#fbbf24,#f59e0b);
-		transform:translateY(-1px);
-	}
-	.aatb-btn-pro-save{
-		background:#d97706;color:#fff !important;
-		padding:10px 16px;white-space:nowrap;
-	}
-	.aatb-btn-sm{padding:6px 14px;font-size:12px;}
-	.aatb-btn-danger{
-		background:#ef4444;color:#fff !important;
-	}
-	.aatb-btn-danger:hover{background:#dc2626;}
-	.aatb-btn-lg{padding:12px 28px;font-size:15px;}
+	.aatb-btn-trial,.aatb-btn-byok,.aatb-btn-pro{width:100%;}
+	.aatb-btn-sm{min-height:30px;padding:0 10px;font-size:13px;}
+	.aatb-btn-danger{background:#fff;border-color:#d63638;color:#d63638 !important;}
+	.aatb-btn-danger:hover{background:#d63638;border-color:#d63638;color:#fff !important;}
+	.aatb-btn-lg{min-height:36px;padding:0 18px;font-size:14px;}
 	.aatb-btn:disabled,.aatb-btn[disabled]{
 		opacity:.5;cursor:not-allowed;transform:none !important;
 	}
@@ -1257,6 +1247,14 @@ function aatb_render_settings_page() {
 			$('#aatb-byok-form').show().find('input').focus();
 		});
 
+		/* Change site key (masked key, form hidden until asked) */
+		$('#aatb-change-key').on('click', function(){
+			var $f = $('#aatb-change-key-form'), open = $f.prop('hidden');
+			$f.prop('hidden', !open);
+			$(this).attr('aria-expanded', open ? 'true' : 'false');
+			if (open) { $f.find('input[name="site_token"]').trigger('focus'); }
+		});
+
 		/* Show Pro form */
 		$('#aatb-show-pro-form').on('click', function(){
 			$(this).hide();
@@ -1275,7 +1273,7 @@ function aatb_render_settings_page() {
 					location.reload();
 				} else {
 					alert(res.data && res.data.msg ? res.data.msg : 'Registration failed.');
-					btn.prop('disabled', false).text('Start Free Trial');
+					btn.prop('disabled', false).text('Start free trial');
 				}
 			}).fail(function(){
 				alert('Network error. Please try again.');

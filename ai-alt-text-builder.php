@@ -3,7 +3,7 @@
 Plugin Name: AI Alt Text Builder
 Plugin URI:  https://rankpilotai.com/
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.17
+Version:     1.0.18
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -16,7 +16,7 @@ License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.17' );
+define( 'AATB_VERSION',       '1.0.18' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
@@ -59,6 +59,46 @@ function aatb_length_score( string $alt ): int {
 		$l <= 200 => 20,
 		default   => 0,
 	};
+}
+
+/*───────────────────────────────────────────────────────────────
+ *  Alt text quality label (field + Media Library column)
+ *  Empty = missing, under 10 characters = too short,
+ *  up to 125 = good, over 125 = too long.
+ *───────────────────────────────────────────────────────────────*/
+function aatb_alt_quality( string $alt ): array {
+	$len = mb_strlen( trim( $alt ) );
+	if ( 0 === $len ) {
+		return [ 'key' => 'missing', 'label' => __( 'Missing', 'ai-alt-text-builder' ), 'len' => 0 ];
+	}
+	if ( $len < 10 ) {
+		return [ 'key' => 'short', 'label' => __( 'Too short', 'ai-alt-text-builder' ), 'len' => $len ];
+	}
+	if ( $len <= 125 ) {
+		return [ 'key' => 'good', 'label' => __( 'Good', 'ai-alt-text-builder' ), 'len' => $len ];
+	}
+	return [ 'key' => 'long', 'label' => __( 'Too long', 'ai-alt-text-builder' ), 'len' => $len ];
+}
+
+/** Quality badge: coloured dot + label (+ character count when asked). */
+function aatb_quality_html( string $alt, bool $with_count = false, string $id_attr = '' ): string {
+	$q = aatb_alt_quality( $alt );
+	return '<span class="aatb-quality aatb-q-' . esc_attr( $q['key'] ) . '"' . ( $id_attr ? ' id="' . esc_attr( $id_attr ) . '"' : '' ) . '>'
+		. '<span class="aatb-dot" aria-hidden="true"></span><span class="aatb-q-label">' . esc_html( $q['label'] ) . '</span>'
+		. ( $with_count && $q['len'] ? '<span class="aatb-count">' . esc_html( $q['len'] . ' / 125' ) . '</span>' : '' )
+		. '</span>';
+}
+
+/** Generate control under the alt text field (same markup admin.js builds on the attachment screen). */
+function aatb_control_html( int $id, string $alt ): string {
+	$label = '' === trim( $alt ) ? __( 'Generate alt text', 'ai-alt-text-builder' ) : __( 'Regenerate', 'ai-alt-text-builder' );
+	$sid   = 'aatb-status-' . $id;
+	return '<div class="aatb-ctl" data-id="' . esc_attr( (string) $id ) . '">'
+		. '<button type="button" class="button aatb-gen" data-id="' . esc_attr( (string) $id ) . '" aria-describedby="' . esc_attr( $sid ) . '">'
+		. '<span class="aatb-gen-icon" aria-hidden="true">&#10022;</span><span class="aatb-gen-label">' . esc_html( $label ) . '</span></button>'
+		. '<span class="aatb-status" id="' . esc_attr( $sid ) . '" role="status" aria-live="polite"></span>'
+		. aatb_quality_html( $alt, true, 'aatb-quality-' . $id )
+		. '</div>';
 }
 
 // === Model cost & remaining helpers (Token Guard) ===
@@ -171,6 +211,7 @@ final class AATB_Plugin {
 		add_filter( 'plugin_action_links_' . plugin_basename(__FILE__), [ $this, 'plugin_links' ] );
         add_action( 'wp_ajax_aatb_bulk_step', [ $this, 'bulk_step_ajax' ] );
         add_action( 'wp_ajax_aatb_bulk_cancel', [ $this, 'bulk_cancel_ajax' ] );
+        add_action( 'wp_ajax_aatb_bulk_start', [ $this, 'bulk_start_ajax' ] );
         add_action( 'wp_ajax_aatb_trial_register', [ $this, 'trial_register_ajax' ] );
         add_action( 'wp_ajax_aatb_save_byok_key', [ $this, 'save_byok_key_ajax' ] );
         add_action( 'wp_ajax_aatb_remove_byok_key', [ $this, 'remove_byok_key_ajax' ] );
@@ -222,12 +263,43 @@ $menu_css = '
 wp_add_inline_style( 'aatb-css', $menu_css );
 		wp_enqueue_script( 'aatb-js',  AATB_URL . 'admin/assets/js/admin.js',
 		                    [ 'jquery' ], AATB_VERSION, true );
+		// Media Library grid: "Generate alt text (N)" in the Bulk select toolbar.
+		if ( 'upload.php' === $hook && wp_script_is( 'media-grid', 'enqueued' ) ) {
+			wp_enqueue_script( 'aatb-grid', AATB_URL . 'admin/assets/js/grid.js',
+			                    [ 'jquery', 'media-grid', 'aatb-js' ], AATB_VERSION, true );
+		}
 		$mode = function_exists( 'aatb_active_mode' ) ? aatb_active_mode() : 'none';
 		wp_localize_script( 'aatb-js', 'AATB_Ajax', [
 			'url'        => admin_url( 'admin-ajax.php' ),
 			'nonce'      => wp_create_nonce( 'aatb_ajax' ),
 			'mode'       => $mode,
 			'show_score' => $mode !== 'byok',
+			'pricing'    => 'https://rankpilotai.com/ai-alt-text-builder-pricing/',
+			'i18n'       => [
+				'generate'      => __( 'Generate alt text', 'ai-alt-text-builder' ),
+				'regenerate'    => __( 'Regenerate', 'ai-alt-text-builder' ),
+				'generating'    => __( 'Generating…', 'ai-alt-text-builder' ),
+				'generatingAlt' => __( 'Generating alt text…', 'ai-alt-text-builder' ),
+				'saved'         => __( 'Saved', 'ai-alt-text-builder' ),
+				/* translators: %d: number of trial generations left. */
+				'left'          => __( '%d left', 'ai-alt-text-builder' ),
+				'error'         => __( 'Could not generate alt text.', 'ai-alt-text-builder' ),
+				'requestFailed' => __( 'Request failed. Please try again.', 'ai-alt-text-builder' ),
+				'missing'       => __( 'Missing', 'ai-alt-text-builder' ),
+				'short'         => __( 'Too short', 'ai-alt-text-builder' ),
+				'good'          => __( 'Good', 'ai-alt-text-builder' ),
+				'long'          => __( 'Too long', 'ai-alt-text-builder' ),
+				/* translators: %d: number of selected images. */
+				'bulkLabel'     => __( 'Generate alt text (%d)', 'ai-alt-text-builder' ),
+				/* translators: 1: images processed so far, 2: images selected. */
+				'bulkProgress'  => __( '%1$d / %2$d', 'ai-alt-text-builder' ),
+				/* translators: 1: images that received alt text, 2: images that failed. */
+				'bulkDone'      => __( '%1$d alt texts saved, %2$d failed', 'ai-alt-text-builder' ),
+				'stop'          => __( 'Stop', 'ai-alt-text-builder' ),
+				'stopping'      => __( 'Stopping…', 'ai-alt-text-builder' ),
+				'proOnly'       => __( 'Bulk generation is a Pro feature.', 'ai-alt-text-builder' ),
+				'upgrade'       => __( 'Upgrade to Pro', 'ai-alt-text-builder' ),
+			],
 		] );
 	}
 
@@ -236,18 +308,8 @@ wp_add_inline_style( 'aatb-css', $menu_css );
 		if ( ! isset( $fields['image_alt'] ) && ! isset( $fields['alt'] ) )
 			return $fields;
 
-		$alt  = get_post_meta( $post->ID, '_wp_attachment_image_alt', true );
-		$sc   = aatb_length_score( $alt );
-		$col  = $sc >= 100 ? '#0091e0' : ( $sc >= 67 ? '#ffab00' : '#dc3232' );
-$btn_label = esc_html__( 'Generate with AI Alt Text Builder', 'ai-alt-text-builder' );
-$html = '<div style="margin-top:6px">
-  <button type="button" class="button button-secondary aatb-gen"
-    data-id="'.esc_attr( (string) $post->ID ).'">'.$btn_label.'</button>
-  <span id="aatb-status-'.esc_attr( (string) $post->ID ).'" style="margin-left:8px"></span></div>';
-
-$html .= '<div style="margin-top:6px">
-  <span style="background:'.esc_attr($col).';color:#fff;font-weight:600;border-radius:3px;
-  padding:3px 6px;font-size:11px">'.esc_html( (string) $sc ).' / 100</span></div>';
+		$alt  = (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true );
+		$html = aatb_control_html( (int) $post->ID, $alt );
 
 		$key = isset( $fields['image_alt'] ) ? 'image_alt' : 'alt';
 		$fields[ $key ]['html'] = ( $fields[ $key ]['html'] ?? '' ) . $html;
@@ -269,7 +331,7 @@ $html .= '<div style="margin-top:6px">
 
 	/* ……………………… LIST COLUMN ……………………… */
 	public function add_col( $c ) {
-	$c['aatb_score'] = esc_html__( 'Alt Score', 'ai-alt-text-builder' );
+	$c['aatb_score'] = esc_html__( 'Alt Text', 'ai-alt-text-builder' );
 	return $c;
 }
 
@@ -280,12 +342,8 @@ $html .= '<div style="margin-top:6px">
 
 	public function col( $col, $id ) {
 		if ( $col !== 'aatb_score' ) return;
-		$alt = get_post_meta( $id, '_wp_attachment_image_alt', true );
-		$s   = (int) get_post_meta( $id, '_aatb_score',          true );
-		if ( $alt === '' ) $s = 0;
-		$clr = $s >= 100 ? '#0091e0' : ( $s >= 67 ? '#ffab00' : '#dc3232' );
-		echo '<span style="background:'.esc_attr($clr).';padding:4px 7px;border-radius:3px;color:#fff;font-size:11px;font-weight:600;">'
-   . esc_html( (string) $s ) . ' / 100</span>';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- aatb_quality_html() escapes every attribute and text node.
+		echo aatb_quality_html( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) );
 	}
 
 	/* ……………………… AJAX ……………………… */
@@ -298,6 +356,8 @@ $html .= '<div style="margin-top:6px">
 		$id = absint( wp_unslash( $_POST['id'] ?? 0 ) );
 		if ( ! $id )
 			wp_send_json_error( [ 'msg' => 'invalid id' ] );
+		if ( ! current_user_can( 'edit_post', $id ) )
+			wp_send_json_error( [ 'msg' => __( 'You are not allowed to edit this image.', 'ai-alt-text-builder' ) ] );
 
 		$mode = aatb_active_mode();
 
@@ -642,8 +702,11 @@ $payload = [
 			return add_query_arg( 'aatb_binsufficient', 1, $redirect );
 		}
 
+		$ids = array_values( array_filter( array_map( 'intval', (array) $ids ), function ( $aid ) {
+			return $aid && current_user_can( 'edit_post', $aid );
+		} ) );
 		$job = [
-			'ids'   => array_values( array_map( 'intval', (array) $ids ) ),
+			'ids'   => $ids,
 			'done'  => 0,
 			'fail'  => 0,
 			'model' => $model,
@@ -763,6 +826,47 @@ $payload['custom_prompt'] = $cust;
 		] );
 	}
 
+	/** Media Library grid: create a bulk job from the selected attachment IDs. */
+	public function bulk_start_ajax() {
+		if ( ! current_user_can( 'upload_files' ) )
+			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
+		check_ajax_referer( 'aatb_ajax', 'nonce' );
+
+		if ( aatb_active_mode() !== 'pro' )
+			wp_send_json_error( [ 'code' => 'proonly', 'msg' => __( 'Bulk generation is a Pro feature.', 'ai-alt-text-builder' ) ] );
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every ID is cast with absint() below.
+		$raw = isset( $_POST['ids'] ) ? (array) wp_unslash( $_POST['ids'] ) : [];
+		$ids = array_values( array_filter( array_map( 'absint', $raw ), function ( $aid ) {
+			return $aid && wp_attachment_is_image( $aid ) && current_user_can( 'edit_post', $aid );
+		} ) );
+		if ( ! $ids )
+			wp_send_json_error( [ 'msg' => __( 'Select at least one image.', 'ai-alt-text-builder' ) ] );
+
+		$opt  = get_option( AATB_SETTINGS_SLUG, [] );
+		$stat = aatb_check_token_status( $opt['site_token'] ?? '' );
+		if ( ! empty( $stat['error'] ) )
+			wp_send_json_error( [ 'msg' => __( 'Could not check your token balance. Please try again.', 'ai-alt-text-builder' ) ] );
+
+		$model = $opt['model_choice'] ?? 'gpt-4.1-mini';
+		if ( ! in_array( strtolower( $model ), aatb_vision_models(), true ) )
+			wp_send_json_error( [ 'msg' => __( 'The selected model does not support image analysis.', 'ai-alt-text-builder' ) ] );
+		if ( aatb_status_remaining( $stat ) < aatb_model_cost( $model ) )
+			wp_send_json_error( [ 'code' => 'tokens', 'msg' => __( 'Not enough tokens left.', 'ai-alt-text-builder' ) ] );
+
+		$job_id = wp_generate_password( 12, false, false );
+		set_transient( 'aatb_job_' . $job_id, [
+			'ids'   => $ids,
+			'done'  => 0,
+			'fail'  => 0,
+			'model' => $model,
+			'lang'  => $opt['lang_choice'] ?? 'en',
+			'total' => count( $ids ),
+		], HOUR_IN_SECONDS );
+
+		wp_send_json_success( [ 'job' => $job_id, 'total' => count( $ids ) ] );
+	}
+
 	public function bulk_cancel_ajax() {
 		if ( ! current_user_can( 'upload_files' ) )
 			wp_send_json_error( [ 'msg' => 'permission' ], 403 );
@@ -781,12 +885,29 @@ $payload['custom_prompt'] = $cust;
 	public function bulk_notice() {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
-		if ( isset($_GET['aatb_job']) ) {
-    echo '<div class="notice notice-info"><p><strong>AI Alt Text Builder:</strong> Running bulk job… 
-            <span id="aatb-bulk-p">processed 0/0 - success 0, failed 0</span>
-            <button type="button" class="button" id="aatb-bulk-cancel" style="margin-left:10px">Cancel</button>
-          </p></div>';
-}
+		if ( isset( $_GET['aatb_job'] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
+			$job_id = sanitize_text_field( wp_unslash( $_GET['aatb_job'] ) );
+			$job    = get_transient( 'aatb_job_' . $job_id );
+			$total  = is_array( $job ) ? (int) ( $job['total'] ?? count( (array) ( $job['ids'] ?? [] ) ) ) : 0;
+			printf(
+				'<div class="notice notice-info aatb-bulk-notice"><p>'
+				. '<span class="aatb-spin" aria-hidden="true"></span>'
+				. '<strong>%1$s</strong>'
+				. '<span class="aatb-pbar" aria-hidden="true"><i style="width:0"></i></span>'
+				. '<span id="aatb-bulk-p" role="status" aria-live="polite" data-total="%2$d">%3$s</span>'
+				. '<button type="button" class="button-link" id="aatb-bulk-cancel">%4$s</button>'
+				. '</p></div>',
+				esc_html( sprintf(
+					/* translators: %d: number of images in the bulk job. */
+					_n( 'Generating alt text for %d image…', 'Generating alt text for %d images…', $total, 'ai-alt-text-builder' ),
+					$total
+				) ),
+				(int) $total,
+				esc_html( '0 / ' . $total ),
+				esc_html__( 'Stop', 'ai-alt-text-builder' )
+			);
+		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( isset($_GET['aatb_berror']) && $_GET['aatb_berror'] === 'proonly' ) {
@@ -828,31 +949,39 @@ $payload['custom_prompt'] = $cust;
 			$d = isset( $_GET['aatb_done'] ) ? (int) $_GET['aatb_done'] : 0;
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 			$f = isset( $_GET['aatb_fail'] ) ? (int) $_GET['aatb_fail'] : 0;
-
-			if ( $d > 0 ) {
-				printf(
-					'<div class="notice notice-success is-dismissible"><p><strong>%s:</strong> %s</p></div>',
-					esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
-					esc_html( sprintf(
-						/* translators: %d: number of images that received alt text. */
-						__( 'Generated for %d image(s).', 'ai-alt-text-builder' ),
-						$d
-					) )
-				);
-			}
-
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
-			if ( $f > 0 && empty( $_GET['aatb_bzerotok'] ) ) {
-				printf(
-					'<div class="notice notice-error is-dismissible"><p><strong>%s:</strong> %s</p></div>',
-					esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
-					esc_html( sprintf(
-						/* translators: %d: number of images that could not be processed. */
-						__( 'Failed for %d image(s).', 'ai-alt-text-builder' ),
-						$f
-					) )
+			$stopped = ! empty( $_GET['aatb_stopped'] );
+
+			if ( $d > 0 && 0 === $f ) {
+				$class = 'notice-success';
+				$text  = sprintf(
+					/* translators: %d: number of images that received alt text. */
+					_n( '%d alt text saved.', '%d alt texts saved.', $d, 'ai-alt-text-builder' ),
+					$d
 				);
+			} elseif ( $d > 0 ) {
+				$class = 'notice-warning';
+				/* translators: 1: images that received alt text, 2: images that failed. */
+				$text  = sprintf( __( '%1$d alt texts saved, %2$d failed.', 'ai-alt-text-builder' ), $d, $f );
+			} else {
+				$class = $stopped ? 'notice-info' : 'notice-error';
+				$text  = $stopped
+					? __( 'Bulk generation stopped. No alt text was changed.', 'ai-alt-text-builder' )
+					: sprintf(
+						/* translators: %d: number of images that could not be processed. */
+						_n( 'Alt text could not be generated for %d image.', 'Alt text could not be generated for %d images.', $f, 'ai-alt-text-builder' ),
+						$f
+					);
 			}
+			if ( $stopped && $d > 0 ) {
+				$text .= ' ' . __( 'Stopped before the end of the selection.', 'ai-alt-text-builder' );
+			}
+			printf(
+				'<div class="notice %1$s is-dismissible"><p><strong>%2$s:</strong> %3$s</p></div>',
+				esc_attr( $class ),
+				esc_html__( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
+				esc_html( $text )
+			);
 		}
 	}
 
