@@ -82,23 +82,42 @@
 			status.$el.append( $( '<a/>', { href: A.pricing, target: '_blank', rel: 'noopener' } ).text( t( 'upgrade', 'Upgrade to Pro' ) ) );
 		}
 
+		/* Drawn once per job; later calls only move the bar and the count, so keyboard focus on
+		   Stop survives every update (redrawing it each time threw the focus away). */
+		var $bar, $count, $stop;
 		function progress( done, total ) {
 			var pct = total ? Math.round( 100 * done / total ) : 0;
-			status.$el.removeClass( 'is-ok is-err' ).empty().append(
-				$( '<span class="aatb-spin" aria-hidden="true"/>' ),
-				$( '<span class="aatb-pbar" aria-hidden="true"/>' ).append( $( '<i/>' ).css( 'width', pct + '%' ) ),
-				document.createTextNode( ' ' + t( 'bulkProgress', '%1$d / %2$d' ).replace( '%1$d', done ).replace( '%2$d', total ) + ' ' ),
-				$( '<button type="button" class="button-link aatb-grid-stop"/>' )
-					.text( state.stopping ? t( 'stopping', 'Stopping…' ) : t( 'stop', 'Stop' ) )
-					.prop( 'disabled', state.stopping ).on( 'click', stop )
-			);
+			if ( ! $stop || ! $.contains( status.el, $stop[0] ) ) {
+				$bar = $( '<i/>' );
+				$count = $( '<span class="aatb-grid-count"/>' );
+				$stop = $( '<button type="button" class="button-link aatb-grid-stop"/>' ).on( 'click', stop );
+				status.$el.removeClass( 'is-ok is-err' ).empty().append(
+					$( '<span class="aatb-spin" aria-hidden="true"/>' ),
+					$( '<span class="aatb-pbar" aria-hidden="true"/>' ).append( $bar ),
+					$count,
+					$stop
+				);
+			}
+			$bar.css( 'width', pct + '%' );
+			$count.text( t( 'bulkProgress', '%1$d / %2$d' ).replace( '%1$d', done ).replace( '%2$d', total ) );
+			$stop.text( state.stopping ? t( 'stopping', 'Stopping…' ) : t( 'stop', 'Stop' ) ).attr( 'aria-disabled', state.stopping ? 'true' : null );
+		}
+
+		/* After the result replaces the progress line, give keyboard focus a home: the button if
+		   it can be used again, otherwise the result message. */
+		function refocus( hadFocus ) {
+			if ( ! hadFocus ) return;
+			if ( ! button.model.get( 'disabled' ) ) button.$el.trigger( 'focus' );
+			else status.$el.attr( 'tabindex', '-1' ).trigger( 'focus' );
 		}
 
 		function finish( s, err ) {
 			state.running = false;
+			var hadFocus = !! ( $stop && document.activeElement === $stop[0] );
 			if ( err ) {
 				button.sync();
 				say( err, 'is-err' );
+				refocus( hadFocus );
 				return;
 			}
 			// What stays selected is what still needs alt text: saved images drop out, failed and
@@ -109,6 +128,7 @@
 			// The server writes the result line, in the same words as the list view's notice.
 			var ok = s.done > 0 && ! s.fail && ! s.stopped;
 			say( ( ok ? '✓ ' : '' ) + ( s.message || s.done + ' / ' + ( s.done + s.fail ) ), ok ? 'is-ok' : ( s.done || s.stopped ? '' : 'is-err' ) );
+			refocus( hadFocus );
 		}
 
 		/* Each alt text the server saved goes into its attachment model. Bulk select keeps a
@@ -127,7 +147,8 @@
 		function stop() {
 			if ( ! state.running || state.stopping ) return;
 			state.stopping = true;
-			$( this ).prop( 'disabled', true ).text( t( 'stopping', 'Stopping…' ) );
+			// aria-disabled, not disabled: keyboard focus stays on the button.
+			$( this ).attr( 'aria-disabled', 'true' ).text( t( 'stopping', 'Stopping…' ) );
 		}
 
 		function start() {
@@ -136,12 +157,18 @@
 			state.ids = sel ? sel.pluck( 'id' ) : [];
 			if ( ! state.ids.length ) return;
 			if ( A.mode !== 'pro' ) { proOnly(); return; }
+			// Ask first when the job would replace alt text the selected images already have.
+			var had = sel.filter( function ( m ) { return String( m.get( 'alt' ) || '' ).trim() !== ''; } ).length;
+			if ( ! window.AATB_UI.confirmReplace( had, state.ids.length ) ) return;
 
+			// The button is disabled while the job runs, which would drop keyboard focus; hand it to Stop.
+			var fromKeyboard = document.activeElement === button.el;
 			state.running = true;
 			state.stopping = false;
 			state.job = null;
 			button.sync();
 			progress( 0, state.ids.length );
+			if ( fromKeyboard ) $stop.trigger( 'focus' );
 			$.post( A.url, { action: 'aatb_bulk_start', nonce: A.nonce, ids: state.ids }, null, 'json' )
 				.done( function ( r ) {
 					if ( ! r || ! r.success ) {

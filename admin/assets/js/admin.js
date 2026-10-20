@@ -112,7 +112,16 @@ window.AATB_UI = ( function ( $ ) {
 		next();
 	}
 
-	return { t: t, quality: quality, renderQuality: renderQuality, control: control, fit: fit, listCell: listCell, runBulk: runBulk };
+	/* A bulk job replaces the alt text the selected images already have, and every image uses
+	   tokens. Ask first when there is text to replace (had of total selected images have some);
+	   true means go ahead. */
+	function confirmReplace( had, total ) {
+		if ( ! had ) return true;
+		return window.confirm( t( 'replaceAsk', 'Selected images that already have alt text: %1$d of %2$d. Generating replaces their alt text (the Activity log keeps the previous text) and uses tokens from your plan for every image. Continue?' )
+			.replace( '%1$d', had ).replace( '%2$d', total ) );
+	}
+
+	return { t: t, quality: quality, renderQuality: renderQuality, control: control, fit: fit, listCell: listCell, runBulk: runBulk, confirmReplace: confirmReplace };
 } )( jQuery );
 
 jQuery( function ( $ ) {
@@ -140,7 +149,7 @@ jQuery( function ( $ ) {
 		e.preventDefault();
 
 		var $btn = $( this ), id = Number( $btn.data( 'id' ) || 0 );
-		if ( ! id || $btn.prop( 'disabled' ) ) return;
+		if ( ! id || 'true' === $btn.attr( 'aria-disabled' ) ) return;
 
 		var $ctl = $btn.closest( '.aatb-ctl' ), $stat = $ctl.find( '.aatb-status' ),
 		    $q = $ctl.find( '.aatb-quality' ), $label = $btn.find( '.aatb-gen-label' ),
@@ -153,7 +162,8 @@ jQuery( function ( $ ) {
 		   old text, and stay if the generation then failed. */
 		$fields.val( '' ).attr( 'placeholder', t( 'generatingAlt', 'Generating alt text…' ) );
 		updateModel( id, '' );
-		$btn.prop( 'disabled', true ).attr( 'aria-busy', 'true' ).addClass( 'is-busy' );
+		// aria-disabled, not disabled: a disabled button drops keyboard focus to the top of the page.
+		$btn.attr( { 'aria-disabled': 'true', 'aria-busy': 'true' } ).addClass( 'is-busy' );
 		$ctl.addClass( 'is-busy' );
 		$label.text( t( 'generating', 'Generating…' ) );
 		$stat.removeClass( 'is-ok is-err' ).text( t( 'generatingAlt', 'Generating alt text…' ) );
@@ -195,7 +205,7 @@ jQuery( function ( $ ) {
 				fail( t( 'requestFailed', 'Request failed. Please try again.' ) );
 			} )
 			.always( function () {
-				$btn.prop( 'disabled', false ).removeAttr( 'aria-busy' ).removeClass( 'is-busy' );
+				$btn.removeAttr( 'aria-disabled aria-busy' ).removeClass( 'is-busy' );
 				$ctl.removeClass( 'is-busy' );
 				$fields.each( function ( i ) { $( this ).attr( 'placeholder', placeholders[ i ] ); } );
 			} );
@@ -328,8 +338,11 @@ jQuery( function ( $ ) {
 	function resultNotice( cls, text, $link ) {
 		var $p = $( '<p></p>' ).append( $( '<strong></strong>' ).text( t( 'pluginName', 'AI Alt Text Builder' ) + ':' ), ' ', document.createTextNode( text ) );
 		if ( $link ) $p.append( ' ', $link );
-		place( $( '<div class="notice is-dismissible aatb-bulk-result"></div>' ).addClass( cls ).append( $p ) );
+		var $n = place( $( '<div class="notice is-dismissible aatb-bulk-result" tabindex="-1"></div>' ).addClass( cls ).append( $p ) );
 		$( document ).trigger( 'wp-updates-notice-added' ); // WordPress adds the dismiss button
+		// A notice added later is not a live region: have WordPress read the result aloud.
+		if ( window.wp && wp.a11y && wp.a11y.speak ) wp.a11y.speak( text );
+		return $n;
 	}
 
 	/* Steps through a job chunk by chunk (aatb_job link). */
@@ -341,7 +354,7 @@ jQuery( function ( $ ) {
 		$n.off( 'click.aatb' ).on( 'click.aatb', '#aatb-bulk-cancel', function () {
 			if ( stopping ) return;
 			stopping = true;
-			$( this ).prop( 'disabled', true ).text( t( 'stopping', 'Stopping…' ) );
+			$( this ).attr( 'aria-disabled', 'true' ).text( t( 'stopping', 'Stopping…' ) );
 			cancel();
 		} );
 		function step() {
@@ -394,6 +407,11 @@ jQuery( function ( $ ) {
 			resultNotice( 'notice-warning', t( 'selectImages', 'Select at least one image.' ) );
 			return;
 		}
+		// Rows whose Alt Text label is not "Missing" already have alt text.
+		var had = $boxes.filter( function () {
+			return $( this ).closest( 'tr' ).find( 'td.column-aatb_score .aatb-quality' ).not( '.aatb-q-missing' ).length > 0;
+		} ).length;
+		if ( ! UI.confirmReplace( had, ids.length ) ) return;
 
 		busy = true;
 		var stopping = false;
@@ -401,12 +419,14 @@ jQuery( function ( $ ) {
 		$n.on( 'click', '#aatb-bulk-cancel', function () {
 			if ( stopping ) return;
 			stopping = true;
-			$( this ).prop( 'disabled', true ).text( t( 'stopping', 'Stopping…' ) );
+			$( this ).attr( 'aria-disabled', 'true' ).text( t( 'stopping', 'Stopping…' ) );
 		} );
 		function end( cls, text, $link ) {
 			busy = false;
+			var hadFocus = $.contains( $n[0], document.activeElement );
 			$n.remove();
-			resultNotice( cls, text, $link );
+			var $r = resultNotice( cls, text, $link );
+			if ( hadFocus ) $r.trigger( 'focus' ); // focus was on Stop, which is gone now
 		}
 
 		$.post( A.url, { action: 'aatb_bulk_start', nonce: A.nonce, ids: ids }, null, 'json' )

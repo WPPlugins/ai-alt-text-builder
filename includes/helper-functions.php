@@ -190,6 +190,55 @@ if ( ! function_exists('aatb_model_tier') ) {
 }
 
 /*───────────────────────────────────────────────────────────────
+ * Institutional site key: rpedu_<institution>_<secret>.
+ * Returns the institution slug (2-20 lowercase letters or digits)
+ * for a well-formed key, '' for any other key. The D modifier
+ * stops "$" from accepting a trailing newline.
+ *───────────────────────────────────────────────────────────────*/
+function aatb_institution_slug( string $token ): string {
+    return preg_match( '/^rpedu_([a-z0-9]{2,20})_[A-Za-z0-9_-]{32,}$/D', trim( $token ), $m ) ? $m[1] : '';
+}
+
+/*───────────────────────────────────────────────────────────────
+ * Pro API base URL for a site key.
+ * An institutional key goes to its institution's own API at
+ * edu-<slug>.rankpilotai.com, every other key to rankpilotai.com.
+ * The slug holds only [a-z0-9], so no key can point requests at
+ * a host outside rankpilotai.com.
+ *───────────────────────────────────────────────────────────────*/
+function aatb_api_base( string $token ): string {
+    $slug = aatb_institution_slug( $token );
+    if ( '' !== $slug ) {
+        return 'https://edu-' . $slug . '.rankpilotai.com/v1';
+    }
+
+    // A malformed institutional key is not sent anywhere, so it never reaches rankpilotai.com.
+    // The marker is looked for anywhere in the key, not only at the start, so a key pasted
+    // after a label, a quote or an invisible character (no-break or zero-width space, byte
+    // order mark) is refused too.
+    if ( false !== stripos( $token, 'rpedu' ) ) {
+        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
+        throw new Exception( __( 'This institutional site key is not valid. Please copy it again exactly as you received it.', 'ai-alt-text-builder' ) );
+    }
+
+    return 'https://rankpilotai.com/wp-json/rankpilotai/v1';
+}
+
+/*───────────────────────────────────────────────────────────────
+ * What one image needs from the balance before a request.
+ * rankpilotai.com charges by tier (1, 3 or 5 tokens). An
+ * institutional plan counts images, so every tier needs 1.
+ *───────────────────────────────────────────────────────────────*/
+function aatb_request_cost( string $model, string $token ): int {
+    return '' !== aatb_institution_slug( $token ) ? 1 : aatb_model_cost( $model );
+}
+
+/** Shown when an institutional plan has no images left: it has no tokens to buy or top up. */
+function aatb_institution_empty_text(): string {
+    return __( 'Your institution\'s plan has no images left for the current plan period.', 'ai-alt-text-builder' );
+}
+
+/*───────────────────────────────────────────────────────────────
  * RankPilotAI universal HTTP wrapper
  *  (set token_cost_hint once)
  *───────────────────────────────────────────────────────────────*/
@@ -252,7 +301,8 @@ function aatb_call_rankpilot_api( string $token, array $payload,
         'domain'     => wp_parse_url( home_url(), PHP_URL_HOST ),
     ];
 
-    $url  = 'https://rankpilotai.com/wp-json/rankpilotai/v1' . $route;
+    // Institutional keys use their institution's API; all routes follow the base.
+    $url  = aatb_api_base( $base['site_token'] ) . $route;
     $data = array_merge( $base, $payload );
 
     $extra = [
@@ -262,6 +312,12 @@ function aatb_call_rankpilot_api( string $token, array $payload,
         ],
         'timeout' => 30,
     ];
+
+    // An institutional API answers with JSON and never redirects. Not following a redirect
+    // keeps the key and the image URLs from being sent again to the host a 3xx names.
+    if ( '' !== aatb_institution_slug( $base['site_token'] ) ) {
+        $extra['redirection'] = 0;
+    }
 
     $res = aatb_http_json( $url, $data, $method, $extra );
 
@@ -301,6 +357,13 @@ function aatb_call_rankpilot_api( string $token, array $payload,
 
         // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
         throw new Exception( $msg ?: "HTTP {$code}" );
+    }
+
+    // A 200 answer must be a JSON object. An HTML page or an empty body (for example a
+    // proxy challenge) would otherwise reach callers that expect an array and stop the page.
+    if ( ! is_array( $json ) ) {
+        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
+        throw new Exception( __( 'The RankPilotAI service sent an unreadable answer. Please try again.', 'ai-alt-text-builder' ) );
     }
 
     return $json;

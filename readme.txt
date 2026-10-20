@@ -4,7 +4,7 @@ Tags: alt text, alt text generator, image seo, accessibility, ai
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.0.22
+Stable tag: 1.0.23
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,8 +39,9 @@ This plugin connects to RankPilotAI’s API to generate ALT text and to fetch to
 
 - **Trial mode:** Site URL is sent to RankPilotAI for registration. Image URL is sent to RankPilotAI for processing.
 - **BYOK mode:** Image URL is sent directly to OpenAI's API using your own API key. Nothing is sent to RankPilotAI.
-- **Pro mode:** Image URL, file name, current ALT, selected model, language, site URL, domain, plugin slug, and Site Token are sent to RankPilotAI.
-- On token-status checks in the settings page (Pro mode only): Site Token, site URL and domain.
+- **Pro mode:** Image URL, file name, current ALT, selected model, language, the instruction prompt and your custom directives, site URL, domain, plugin slug, and Site Token are sent to RankPilotAI.
+- On token-status checks (Pro mode only: on the settings page, before each generation, at the start of a bulk job and when auto-generating on upload): Site Token, site URL, domain, plugin slug, selected quality tier and your custom directives.
+- **Pro mode with an institutional site key** (a key that starts with `rpedu_`): the same data as in Pro mode, including the token-status checks, is sent to that institution's own RankPilotAI API at `edu-<institution>.rankpilotai.com` instead of rankpilotai.com.
 
 === Why it is sent ===
 
@@ -56,12 +57,18 @@ This plugin connects to RankPilotAI’s API to generate ALT text and to fetch to
 - https://rankpilotai.com/wp-json/rankpilotai/v1/trial-register (Trial)
 - https://rankpilotai.com/wp-json/rankpilotai/v1/trial-alt (Trial)
 - https://api.openai.com/v1/chat/completions (BYOK - direct to OpenAI)
+- `https://edu-<institution>.rankpilotai.com/v1/alt-text`, `/v1/alt-batch` and `/v1/token-info` (Pro with an institutional site key only)
 
 === Providers ===
 
 - RankPilotAI (Terms: https://rankpilotai.com/terms-and-conditions, Privacy: https://rankpilotai.com/privacy-policy)
 - Anthropic (Claude API): in Trial and Pro mode the RankPilotAI API passes the image URL and the instruction prompt to Anthropic to generate the ALT text. Terms: https://www.anthropic.com/legal/commercial-terms, Privacy: https://www.anthropic.com/legal/privacy
 - OpenAI: used by the RankPilotAI API as an automatic fallback when Anthropic is unavailable, and called directly from your site in BYOK mode. Terms: https://openai.com/policies/terms-of-use, Privacy: https://openai.com/policies/privacy-policy
+- RankPilotAI institutional API (`edu-<institution>.rankpilotai.com`): a separate API for each institution, run on Cloudflare Workers for institutional plans. It is used only with institutional site keys: with any other site key, and in Trial or BYOK mode, nothing is sent to it. It receives the Pro mode data listed above and passes the image URL and the instruction prompt to Anthropic (Claude API) for processing in the US; it does not use OpenAI. Terms: https://rankpilotai.com/terms-and-conditions, Privacy: https://rankpilotai.com/privacy-policy/
+
+=== Data stored on your site ===
+
+The activity log (AI Alt Text Builder > Activity log) stores, in your own WordPress database only: the date, the user name, the action, the image ID, a short detail (mode, quality tier, result and, when the plugin replaces existing alt text, the previous text) and the IP address of the request. If you turn it on, it also records WordPress sign-ins, sign-outs and failed sign-ins (with the user name that was tried). Entries are deleted automatically after 365 days by default (you can choose 30 to 3,650 days) and the table is removed when you delete the plugin. Nothing from the log is sent to RankPilotAI.
 
 == Installation ==
 1. Upload and activate the plugin.
@@ -107,6 +114,20 @@ Yes, with Pro. Bulk generation works through your Media Library images in batche
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.23 =
+* New: activity log (AI Alt Text Builder > Activity log). It records who generated alt text, when, for which image and from which IP address, every bulk job and every image in it, and changes to the plugin settings (never the keys themselves). When the plugin replaces existing alt text, the entry keeps the previous text, so it can be put back. It can also record WordPress sign-ins, sign-outs and failed sign-ins. Entries stay in your own database, are kept for 365 days by default and can be exported as CSV.
+* New: before a bulk job replaces existing alt text, the plugin asks for confirmation, saying how many of the selected images already have alt text and that the job uses tokens.
+* New: institutional site keys. A key that starts with `rpedu_` connects to that institution's own RankPilotAI API at `edu-<institution>.rankpilotai.com` instead of rankpilotai.com, and the settings screen shows the plan as Institutional. An institutional plan counts images, so every quality tier uses one image of the plan, and saving an institutional key removes any free trial token and OpenAI key stored on the site. Other site keys, the free trial and your own OpenAI key work as before.
+* Fix: a site key that fails its check when you save it no longer removes the key that was already saved.
+* Fix: an unreadable answer from the RankPilotAI service no longer stops the settings screen with a critical error.
+* Fix: the "Buy Tokens" links in the bulk notices pointed to your own site instead of rankpilotai.com.
+* Accessibility: every field on the settings screen now has a label for screen readers, and its hint is linked to it. The quality tiers are grouped under their name, decorative icons are hidden from screen readers, the comparison table has row headers and says "Included" or "Not included" for screen readers, and the language names are marked with their language.
+* Accessibility: text in the plugin's screens meets at least 4.5:1 contrast (disabled controls excepted), including the success and error messages and the selected quality tier; form field borders and check marks meet at least 3:1. Locked Pro cards are no longer faded.
+* Accessibility: keyboard focus is always visible, including on the quality tier cards, and stays on a button while it works (Generate, Start free trial, Save key); "Activating..." and "Saving..." are read out by screen readers. In the grid, focus moves to Stop when a bulk job starts and, when it ends, back to the button (or to the result line if nothing is left to generate), and Stop no longer loses focus on each progress update. The list view's bulk result is read out by screen readers.
+* Accessibility: the settings screen fits a 320 px wide window; the comparison table and the activity log table scroll inside their own box.
+* Improved: the Custom directives field states its 1,500-character limit and stops there.
+* Tested with axe-core 4.10.2 (WCAG 2.0, 2.1 and 2.2 A and AA rules) on all of the plugin's screens, in each settings mode and after a generation, during and after bulk jobs and after errors, with no violations from the plugin; also with the keyboard alone and at 320 px width.
 
 = 1.0.22 =
 * Compatibility: the plugin now states PHP 8.0 as its minimum version, which its code has needed since 1.0.16. On PHP 7.4, WordPress now shows a clear "requires PHP 8.0" message instead of the plugin failing to load.

@@ -56,4 +56,10 @@ $wpdb->query(
 	)
 );
 
+/* Remove the activity log table, its version marker and its daily clean-up event. */
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- one-time uninstall cleanup of the plugin's own table.
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}aatb_log" );
+delete_option( 'aatb_log_db_version' );
+wp_clear_scheduled_hook( 'aatb_log_prune' );
+
 /* Note: We deliberately do not touch core/third-party fields like _wp_attachment_image_alt. */

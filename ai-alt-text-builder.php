@@ -3,7 +3,7 @@
 Plugin Name: AI Alt Text Builder
 Plugin URI:  https://rankpilotai.com/
 Description: Generate SEO-friendly ALT text for Media Library images in one click, with scoring, bulk generation and language options.
-Version:     1.0.22
+Version:     1.0.23
 Author:      RankPilotAI
 Author URI:  https://rankpilotai.com
 Text Domain: ai-alt-text-builder
@@ -16,13 +16,14 @@ License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'AATB_VERSION',       '1.0.22' );
+define( 'AATB_VERSION',       '1.0.23' );
 define( 'AATB_PATH',          plugin_dir_path( __FILE__ ) );
 define( 'AATB_URL',           plugin_dir_url ( __FILE__ ) );
 define( 'AATB_SETTINGS_SLUG', 'aatb_settings' );
 
 require_once AATB_PATH . 'includes/rp-http.php';   // HTTP helper (CA bundle + retries)
 require_once AATB_PATH . 'includes/helper-functions.php';
+require_once AATB_PATH . 'includes/activity-log.php';
 require_once AATB_PATH . 'admin/settings-page.php';
 
 /**
@@ -44,7 +45,17 @@ register_activation_hook( __FILE__, function () {
 	if ( empty( $opt['model_choice'] ) ) $opt['model_choice'] = 'gpt-4.1-mini';
 
 	update_option( AATB_SETTINGS_SLUG, $opt );
+	AATB_Activity_Log::install();
 } );
+register_deactivation_hook( __FILE__, [ 'AATB_Activity_Log', 'deactivate' ] );
+
+/** Short "mode · tier" text for the activity log. */
+function aatb_log_context( string $mode ): string {
+	if ( 'byok' === $mode ) return 'BYOK';
+	$opt   = get_option( AATB_SETTINGS_SLUG, [] );
+	$label = ( 'pro' === $mode && '' !== aatb_institution_slug( (string) ( $opt['site_token'] ?? '' ) ) ) ? 'Institutional' : ucfirst( $mode );
+	return $label . ' · ' . ucfirst( aatb_model_tier( (string) ( $opt['model_choice'] ?? 'gpt-4.1-mini' ) ) );
+}
 
 /*───────────────────────────────────────────────────────────────
  *  Alt length score helper
@@ -283,13 +294,21 @@ $menu_css = '
 ';
 wp_add_inline_style( 'aatb-css', $menu_css );
 		wp_enqueue_script( 'aatb-js',  AATB_URL . 'admin/assets/js/admin.js',
-		                    [ 'jquery' ], AATB_VERSION, true );
+		                    [ 'jquery', 'wp-a11y' ], AATB_VERSION, true );
 		// Media Library grid: "Generate alt text (N)" in the Bulk select toolbar.
 		if ( 'upload.php' === $hook && wp_script_is( 'media-grid', 'enqueued' ) ) {
 			wp_enqueue_script( 'aatb-grid', AATB_URL . 'admin/assets/js/grid.js',
 			                    [ 'jquery', 'media-grid', 'aatb-js' ], AATB_VERSION, true );
 		}
 		$mode = function_exists( 'aatb_active_mode' ) ? aatb_active_mode() : 'none';
+		// An institutional plan counts images, not tokens, so the bulk confirmation says so.
+		if ( 'pro' === $mode && '' !== aatb_institution_slug( (string) ( get_option( AATB_SETTINGS_SLUG, [] )['site_token'] ?? '' ) ) ) {
+			/* translators: 1: selected images that already have alt text, 2: selected images. */
+			$replace_ask = __( 'Selected images that already have alt text: %1$d of %2$d. Generating replaces their alt text (the Activity log keeps the previous text) and counts each image against your institution\'s plan. Continue?', 'ai-alt-text-builder' );
+		} else {
+			/* translators: 1: selected images that already have alt text, 2: selected images. */
+			$replace_ask = __( 'Selected images that already have alt text: %1$d of %2$d. Generating replaces their alt text (the Activity log keeps the previous text) and uses tokens from your plan for every image. Continue?', 'ai-alt-text-builder' );
+		}
 		wp_localize_script( 'aatb-js', 'AATB_Ajax', [
 			'url'        => admin_url( 'admin-ajax.php' ),
 			'nonce'      => wp_create_nonce( 'aatb_ajax' ),
@@ -320,6 +339,7 @@ wp_add_inline_style( 'aatb-css', $menu_css );
 				'selectImages'  => __( 'Select at least one image.', 'ai-alt-text-builder' ),
 				'pluginName'    => __( 'AI Alt Text Builder', 'ai-alt-text-builder' ),
 				'upgrade'       => __( 'Upgrade to Pro', 'ai-alt-text-builder' ),
+				'replaceAsk'    => $replace_ask,
 			],
 		] );
 	}
@@ -381,6 +401,8 @@ wp_add_inline_style( 'aatb-css', $menu_css );
 			wp_send_json_error( [ 'msg' => __( 'You are not allowed to edit this image.', 'ai-alt-text-builder' ) ] );
 
 		$mode = aatb_active_mode();
+		$prev = (string) get_post_meta( $id, '_wp_attachment_image_alt', true );
+		$had  = '' !== trim( $prev );
 
 		try {
 			switch ( $mode ) {
@@ -398,8 +420,11 @@ wp_add_inline_style( 'aatb-css', $menu_css );
 					return;
 			}
 			$data['mode'] = $mode;
+			// The replaced text goes into the log, so it can be put back.
+			AATB_Activity_Log::add( $had ? 'regenerate' : 'generate', $id, AATB_Activity_Log::previous( aatb_log_context( $mode ), $prev ) );
 			wp_send_json_success( $data );
 		} catch ( \Exception $e ) {
+			AATB_Activity_Log::add( 'generate_failed', $id, aatb_log_context( $mode ) . ' · ' . $e->getMessage() );
 			wp_send_json_error( [ 'msg' => $e->getMessage() ] );
 		}
 	}
@@ -444,13 +469,14 @@ wp_add_inline_style( 'aatb-css', $menu_css );
 
 		$model     = $opt['model_choice'] ?? 'gpt-4.1-mini';
 		$lang      = $opt['lang_choice']  ?? 'en';
-		$need      = aatb_model_cost( $model );
+		$need      = aatb_request_cost( $model, (string) $token );
 		$remaining = aatb_status_remaining( $stat );
 
 		// Token guard
 		if ( $remaining <= 0 ) {
+			$message = '' !== aatb_institution_slug( (string) $token ) ? aatb_institution_empty_text() : __( 'No tokens left. Please top up.', 'ai-alt-text-builder' );
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
-			throw new \Exception( __( 'No tokens left. Please top up.', 'ai-alt-text-builder' ) );
+			throw new \Exception( $message );
 		}
 		if ( $remaining < $need ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- delivered as JSON to admin.js and shown with alert(); never echoed as HTML. The one HTML sink (admin/settings-page.php) escapes it there.
@@ -679,8 +705,11 @@ $payload = [
 		if ( ! wp_attachment_is_image( $attach_id ) ) return;
 
 		try {
+			$prev = (string) get_post_meta( (int) $attach_id, '_wp_attachment_image_alt', true );
 			$this->generate_via_rankpilot( $attach_id );
+			AATB_Activity_Log::add( 'auto_generate', (int) $attach_id, AATB_Activity_Log::previous( aatb_log_context( 'pro' ), $prev ) );
 		} catch ( \Exception $e ) {
+			AATB_Activity_Log::add( 'generate_failed', (int) $attach_id, 'on upload · ' . $e->getMessage() );
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug output, gated by WP_DEBUG.
 				error_log( '[AATB] Auto-generate failed for #' . $attach_id . ': ' . $e->getMessage() );
@@ -713,7 +742,7 @@ $payload = [
 		if ( ! in_array(strtolower($model), aatb_vision_models(), true) ) {
 			return add_query_arg( 'aatb_binsupported', 1, $redirect );
 		}
-		$need      = aatb_model_cost( $model );
+		$need      = aatb_request_cost( $model, (string) $token );
 		$remaining = aatb_status_remaining( $stat );
 
 		if ( $remaining <= 0 ) {
@@ -736,6 +765,7 @@ $payload = [
 		];
 		$job_id = wp_generate_password( 12, false, false );
 		set_transient( 'aatb_job_' . $job_id, $job, HOUR_IN_SECONDS );
+		AATB_Activity_Log::add( 'bulk_start', 0, count( $ids ) . ' images · ' . aatb_log_context( 'pro' ) );
 
 		return add_query_arg( [ 'aatb_job' => $job_id ], $redirect );
 	}
@@ -757,6 +787,7 @@ $payload = [
 		if ( get_transient( 'aatb_job_cancel_' . $job_id ) ) {
 			delete_transient( 'aatb_job_' . $job_id );
 			delete_transient( 'aatb_job_cancel_' . $job_id );
+			AATB_Activity_Log::add( 'bulk_finish', 0, sprintf( '%d saved, %d failed, stopped', (int) $job['done'], (int) $job['fail'] ) );
 			wp_send_json_success( [
 				'job'       => $job_id,
 				'done'      => (int) $job['done'],
@@ -794,6 +825,7 @@ $payload = [
 		} else {
 			delete_transient( 'aatb_job_' . $job_id );
 			delete_transient( 'aatb_job_cancel_' . $job_id );
+			AATB_Activity_Log::add( 'bulk_finish', 0, sprintf( '%d saved, %d failed', (int) $job['done'], (int) $job['fail'] ) );
 		}
 
 		$total     = (int) ($job['total'] ?? ($remain + $job['done'] + $job['fail']));
@@ -816,13 +848,14 @@ $payload = [
 	 * Returns how many were saved and failed, and the id + alt text of each one saved.
 	 */
 	private function bulk_generate( array $ids, array $job ): array {
-		$out  = [ 'done' => 0, 'fail' => 0, 'saved' => [] ];
+		// 'prev': the alt text each saved image had before, for the activity log only.
+		$out  = [ 'done' => 0, 'fail' => 0, 'saved' => [], 'prev' => [] ];
 		$urls = [];
 		foreach ( $ids as $aid ) {
 			$u = wp_get_attachment_url( $aid );
 			if ( $u ) { $urls[ $aid ] = $u; } else { $out['fail']++; }
 		}
-		if ( ! $urls ) return $out;
+		if ( ! $urls ) return $this->log_bulk_items( $ids, $out );
 
 		try {
 			$opt  = get_option( AATB_SETTINGS_SLUG, [] );
@@ -853,6 +886,7 @@ $payload = [
 					$id  = $rev[ $url ] ?? 0;
 					if ( $id && ! empty( $row['ok'] ) && ! empty( $row['alt_text'] ) ) {
 						$alt = sanitize_text_field( $row['alt_text'] );
+						$out['prev'][ (int) $id ] = (string) get_post_meta( $id, '_wp_attachment_image_alt', true );
 						update_post_meta( $id, '_wp_attachment_image_alt', $alt );
 						update_post_meta( $id, '_aatb_score', aatb_length_score( $alt ) );
 						$out['saved'][] = [ 'id' => (int) $id, 'alt' => $alt ];
@@ -867,6 +901,16 @@ $payload = [
 		} catch ( \Exception $e ) {
 			$out['fail'] += count( $urls );
 		}
+		return $this->log_bulk_items( $ids, $out );
+	}
+
+	/** One activity-log line per image of a bulk step, with the alt text a saved image replaced. */
+	private function log_bulk_items( array $ids, array $out ): array {
+		$saved = array_map( 'intval', array_column( $out['saved'], 'id' ) );
+		foreach ( $ids as $aid ) {
+			$ok = in_array( (int) $aid, $saved, true );
+			AATB_Activity_Log::add( 'bulk_item', (int) $aid, $ok ? AATB_Activity_Log::previous( 'ok', (string) ( $out['prev'][ (int) $aid ] ?? '' ) ) : 'failed' );
+		}
 		return $out;
 	}
 
@@ -879,11 +923,11 @@ $payload = [
 		$job_id = sanitize_text_field( wp_unslash( $_POST['job'] ?? '' ) );
 		delete_transient( 'aatb_job_' . $job_id );
 		delete_transient( 'aatb_job_cancel_' . $job_id );
-		wp_send_json_success( [ 'message' => aatb_bulk_result_text(
-			absint( wp_unslash( $_POST['done'] ?? 0 ) ),
-			absint( wp_unslash( $_POST['fail'] ?? 0 ) ),
-			(bool) absint( wp_unslash( $_POST['stopped'] ?? 0 ) )
-		) ] );
+		$done    = absint( wp_unslash( $_POST['done'] ?? 0 ) );
+		$fail    = absint( wp_unslash( $_POST['fail'] ?? 0 ) );
+		$stopped = (bool) absint( wp_unslash( $_POST['stopped'] ?? 0 ) );
+		AATB_Activity_Log::add( 'bulk_finish', 0, sprintf( '%d saved, %d failed%s', $done, $fail, $stopped ? ', stopped' : '' ) );
+		wp_send_json_success( [ 'message' => aatb_bulk_result_text( $done, $fail, $stopped ) ] );
 	}
 
 	/** Media Library grid: create a bulk job from the selected attachment IDs. */
@@ -911,8 +955,9 @@ $payload = [
 		$model = $opt['model_choice'] ?? 'gpt-4.1-mini';
 		if ( ! in_array( strtolower( $model ), aatb_vision_models(), true ) )
 			wp_send_json_error( [ 'msg' => __( 'The selected model does not support image analysis.', 'ai-alt-text-builder' ) ] );
-		if ( aatb_status_remaining( $stat ) < aatb_model_cost( $model ) )
-			wp_send_json_error( [ 'code' => 'tokens', 'msg' => __( 'Not enough tokens left.', 'ai-alt-text-builder' ) ] );
+		$token = (string) ( $opt['site_token'] ?? '' );
+		if ( aatb_status_remaining( $stat ) < aatb_request_cost( $model, $token ) )
+			wp_send_json_error( [ 'code' => 'tokens', 'msg' => '' !== aatb_institution_slug( $token ) ? aatb_institution_empty_text() : __( 'Not enough tokens left.', 'ai-alt-text-builder' ) ] );
 
 		$job_id = wp_generate_password( 12, false, false );
 		set_transient( 'aatb_job_' . $job_id, [
@@ -923,6 +968,7 @@ $payload = [
 			'lang'  => $opt['lang_choice'] ?? 'en',
 			'total' => count( $ids ),
 		], HOUR_IN_SECONDS );
+		AATB_Activity_Log::add( 'bulk_start', 0, count( $ids ) . ' images · ' . aatb_log_context( 'pro' ) );
 
 		wp_send_json_success( [
 			'job'   => $job_id,
@@ -987,18 +1033,27 @@ $payload = [
 			   . '<a href="' . esc_url( admin_url('admin.php?page=ai-alt-text-builder&tab=site-key') ) . '">Add your Site Key</a> to continue.</p></div>';
 		}
 
+		// Tokens are bought on rankpilotai.com. An institutional plan has none to buy: tokens
+		// bought there never reach the institution's own API, so its notices carry no Buy link.
+		$is_edu  = '' !== aatb_institution_slug( (string) ( get_option( AATB_SETTINGS_SLUG, [] )['site_token'] ?? '' ) );
+		$buy_url = 'https://rankpilotai.com/tokens-1/?plugin=ai-alt-text-builder';
+
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( ! empty($_GET['aatb_bzerotok']) ) {
-			echo '<div class="notice notice-error is-dismissible"><p><strong>AI Alt Text Builder:</strong> Failed: no tokens left. '
-			   . '<a href="' . esc_url( home_url('/tokens-1/?plugin=ai-alt-text-builder') ) . '" target="_blank" rel="noopener">Buy Tokens</a> to continue.</p></div>';
+			echo '<div class="notice notice-error is-dismissible"><p><strong>AI Alt Text Builder:</strong> '
+			   . ( $is_edu
+				   ? esc_html( aatb_institution_empty_text() )
+				   : 'Failed: no tokens left. <a href="' . esc_url( $buy_url ) . '" target="_blank" rel="noopener">Buy Tokens</a> to continue.' )
+			   . '</p></div>';
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
 		if ( ! empty($_GET['aatb_binsufficient']) ) {
 			echo '<div class="notice notice-warning is-dismissible"><p><strong>AI Alt Text Builder:</strong> Not enough tokens for the selected model. '
 			   . 'Please switch to a cheaper model from '
-			   . '<a href="' . esc_url( admin_url('admin.php?page=ai-alt-text-builder&tab=alt-settings') ) . '">Alt-Text Settings</a> '
-			   . 'or <a href="' . esc_url( home_url('/tokens-1/?plugin=ai-alt-text-builder') ) . '" target="_blank" rel="noopener">Buy Tokens</a>.</p></div>';
+			   . '<a href="' . esc_url( admin_url('admin.php?page=ai-alt-text-builder&tab=alt-settings') ) . '">Alt-Text Settings</a>'
+			   . ( $is_edu ? '.' : ' or <a href="' . esc_url( $buy_url ) . '" target="_blank" rel="noopener">Buy Tokens</a>.' )
+			   . '</p></div>';
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display parameter, no state change.
