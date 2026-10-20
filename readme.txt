@@ -3,8 +3,8 @@ Contributors: rankpilotai
 Tags: alt text, alt text generator, image seo, accessibility, ai
 Requires at least: 5.8
 Tested up to: 7.1
-Requires PHP: 7.4
-Stable tag: 1.0.21
+Requires PHP: 8.0
+Stable tag: 1.0.22
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,9 @@ Yes, with Pro. Bulk generation works through your Media Library images in batche
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.22 =
+* Compatibility: the plugin now states PHP 8.0 as its minimum version, which its code has needed since 1.0.16. On PHP 7.4, WordPress now shows a clear "requires PHP 8.0" message instead of the plugin failing to load.
 
 = 1.0.21 =
 * Improved: bulk generation now goes image by image, three at a time, in the Media Library grid and list view, so the counter moves with every image ("1 / 3", "2 / 3") instead of jumping from 0 to the end.
