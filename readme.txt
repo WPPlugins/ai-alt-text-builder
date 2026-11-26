@@ -4,7 +4,7 @@ Tags: alt text, alt text generator, image seo, accessibility, ai
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.0.23
+Stable tag: 1.0.24
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,7 @@ Images without alt text cost you twice. Search engines cannot tell what the imag
 
 **Start free in seconds:** 25 free generations, no sign-up and no API key. Prefer your own OpenAI API key? Then single-image generations are unlimited, and you only pay OpenAI's usage.
 
-**Fixing hundreds of images?** Pro writes alt text for your whole Media Library in bulk and can fill it in automatically on every new upload. Plans start at $2.99/month, billed yearly. [See pricing](https://rankpilotai.com/ai-alt-text-builder-pricing/)
+**Fixing hundreds of images?** Pro writes alt text for your whole Media Library in bulk and can fill it in automatically on every new upload. Plans start at $3.59/month, billed yearly. [See pricing](https://rankpilotai.com/ai-alt-text-builder-pricing/)
 
 == Highlights ==
 
@@ -114,6 +114,10 @@ Yes, with Pro. Bulk generation works through your Media Library images in batche
 4. Settings → **Alt-Text Language** & **Model**
 
 == Changelog ==
+
+= 1.0.24 =
+* Accessibility: on the institutional plan, the plan panel header now wraps, so the settings screen no longer scrolls sideways in a 320 px wide window (WCAG 1.4.10 Reflow).
+* Own API key mode: the settings screen now says what Pro adds: it reads text inside images, writes in your language, and works in bulk and automatically on upload.
 
 = 1.0.23 =
 * New: activity log (AI Alt Text Builder > Activity log). It records who generated alt text, when, for which image and from which IP address, every bulk job and every image in it, and changes to the plugin settings (never the keys themselves). When the plugin replaces existing alt text, the entry keeps the previous text, so it can be put back. It can also record WordPress sign-ins, sign-outs and failed sign-ins. Entries stay in your own database, are kept for 365 days by default and can be exported as CSV.

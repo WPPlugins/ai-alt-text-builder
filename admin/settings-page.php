@@ -331,7 +331,7 @@ function aatb_render_settings_page() {
 
 				<div class="aatb-panel-footer">
 					<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener" class="aatb-upsell-link">
-						Upgrade to Pro for bulk generation, auto-generate, all languages and all quality tiers, with no API key to manage
+						Upgrade to Pro: it reads text inside images, writes in your language, works in bulk and automatically on upload, and offers all quality tiers, with no API key to manage
 					</a>
 				</div>
 			</div>
@@ -356,7 +356,7 @@ function aatb_render_settings_page() {
 
 				<div class="aatb-panel-footer">
 					<a href="https://rankpilotai.com/ai-alt-text-builder-pricing/" target="_blank" rel="noopener" class="aatb-upsell-link">
-						Upgrade to Pro for bulk generation, auto-generate, all languages and all quality tiers
+						Upgrade to Pro: it reads text inside images, writes in your language, works in bulk and automatically on upload, and offers all quality tiers
 					</a>
 				</div>
 			</div>
@@ -892,7 +892,7 @@ function aatb_render_settings_page() {
 	.aatb-panel-pro{border-color:#dcdcde;}
 
 	.aatb-panel-header{
-		display:flex;align-items:center;gap:16px;
+		display:flex;flex-wrap:wrap;align-items:center;gap:16px;
 		margin-bottom:20px;
 	}
 	.aatb-panel-icon{
